@@ -2,12 +2,13 @@
 
 Orbit helps people meet nearby and chat over a local peer-to-peer network. Participating devices can relay messages beyond direct Bluetooth range.
 
-Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavior. Keep open product decisions separate from approved requirements.
+Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavior and [the protocol proposal](PROTOCOL.md) before changing networking. Keep open product decisions separate from approved requirements.
 
 ## iOS
 
 - Support iOS 26.0 and later. Keep the minimum deployment target at 26.0.
-- Use the latest stable Swift toolchain and SwiftUI. Guard newer APIs with availability checks.
+- Support iPhone, iPhone Duo and iPad natively, and Mac where possible.
+- Use the latest stable Swift toolchain, the Swift 6 language mode and SwiftUI. Guard newer APIs with availability checks.
 - Follow Apple's Human Interface Guidelines and use standard Apple components wherever possible.
 - Support iPhone Duo folded and unfolded. Use compact navigation when folded and related panes when unfolded. Keep the iPhone tab bar at the bottom when unfolded. Respect fold regions and preserve navigation, selection, sharing state and drafts across transitions. Test actual fold changes, not just compilation.
 - Keep first launch to three screens at most. Explain and request Bluetooth and notification permissions independently during setup. Support denial and preserve progress through posture changes.
@@ -15,15 +16,17 @@ Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavio
 
 ## Profiles and privacy
 
-- Include a standardized Bluetooth-optimized photo without metadata, username, independent profile ID, privacy flag and formatted bio with emoji.
+- Include a standardized Bluetooth-optimized photo without metadata, username, independent profile ID, meeting details flag, saving flag and formatted bio with emoji.
 - Provide Bold, Italic and Emoji controls in the bio editor with a live preview. Keep Markdown syntax optional.
 - Offer Send Emoji on a reachable person’s profile. Deliver one emoji privately as a standalone interaction without creating or opening a chat. Keep the emoji and sender out of system alerts.
 - Share at most one profile. Keep contacts, matches, and notifications separate for each local profile.
 - Authenticate remote profiles independently. Never correlate profiles using device identifiers, keys, names, photos, or other metadata. Retire old advertisements, connections, and pending events when sharing changes.
+- Require a connection approved by both people before any one-to-one message. Strangers can only send an emoji or request a connection.
+- Always require device authentication to open the app.
 - Keep contacts encrypted on device. Store meeting time and place only when the person met permits it. Do not retain disallowed details in logs or caches.
 - Treat a different profile on a familiar device as unknown. Never signal a connection through notifications or UI.
 - Support exchange-provided and manually entered places only with permission from the person met.
-- Scope Near Me to direct saved contacts, In Proximity to saved contacts within two hops, and People Met to saved encounters regardless of reachability.
+- Scope Near Me to directly reachable shared profiles, In Proximity to shared profiles within two hops, saved or not, and People Met to saved encounters regardless of reachability.
 
 ## Bluetooth mesh and energy use
 
@@ -40,7 +43,7 @@ Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavio
 ## Chat and groups
 
 - Exclude audio from all chat modes, including recordings, attachments, calls and push-to-talk. Do not request microphone access for chat.
-- Let senders choose ephemeral or standard per message in direct, public group and private group chats. Default local history to at most 90 days. Never use history for offline delivery.
+- Let senders choose ephemeral or standard per message in direct, public group and private group chats. Start from the profile’s default. Keep local history for at most 90 days and unread ephemeral messages for at most 24 hours. Never use history for offline delivery.
 - Consume ephemeral content independently per recipient on first viewing. Delete the stored copy on read, keep only the current on-screen presentation and never restore it on return. Exclude it from previews, quotes, logs, search and backups.
 - Protect every screen against capture using supported APIs. Conceal content in app switcher snapshots and during detected recording or mirroring. iOS screenshot callbacks arrive after capture. Never promise screenshot prevention on iOS.
 - Show Message privacy to all group members. Explain audience and retention without overriding the sender’s lifetime choice.

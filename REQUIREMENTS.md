@@ -1,10 +1,11 @@
 # Orbit app requirements
 
-Orbit lets people meet nearby and chat over Bluetooth. These requirements cover the user experience, profiles, privacy, chat, Bluetooth mesh and energy use. Packet formats and protocol parameters are separate engineering decisions.
+Orbit lets people meet nearby and chat over Bluetooth. These requirements cover the user experience, profiles, privacy, chat, Bluetooth mesh and energy use. Packet formats and protocol parameters are proposed separately in [PROTOCOL.md](PROTOCOL.md).
 
 ## Apple platforms and appearance
 
 - Support iOS 26.0 and later. Follow Apple’s Human Interface Guidelines and use standard Apple controls, navigation, typography, symbols and materials wherever possible.
+- Support iPhone, iPhone Duo and iPad natively. Support Mac where the platform allows, starting with the iPad app on Apple silicon. Adapt to the available space rather than the device model.
 - Support light and dark appearances and follow changes to the system setting while the app is open. Keep text, photos, selection, sharing and proximity states legible in both. Support Dynamic Type and VoiceOver. Never convey status through color alone.
 - Design for iPhone Duo in both folded and unfolded configurations. On the outer display, keep every action accessible in a compact navigation flow. Keep the tab bar at the bottom in both configurations. On the inner display, use the extra space for related tasks together, such as a people list with the selected profile, or editing with a live preview.
 - Respect system safe areas and fold regions. Where a partially open posture divides the display, keep controls reachable and meaningful content clear of the fold. Use Apple’s adaptive layout APIs where available.
@@ -22,21 +23,27 @@ On the unfolded display, pair the profile form with a live public preview, conve
 
 ## My profiles
 
-A person can create and manage multiple independent profiles. At most one may be shared at a time. Make the currently shared profile obvious and allow sharing to stop. Browsing or editing a profile must not silently share it.
+A person can create and manage multiple independent profiles. At most one may be shared at a time. Make the currently shared profile obvious and allow sharing to stop. Browsing or editing a profile must not silently share it. Sharing stays off until the person turns it on, including in the onboarding choice.
 
 | Public field | Requirement |
 | --- | --- |
 | Photo | Use a standardized, compressed thumbnail suitable for Bluetooth. Remove embedded metadata, including location. Agree on dimensions, encoding and byte limit with the exchange specification. |
 | Username | User-facing name. Never use it as proof of identity. |
 | Profile ID | Unique to this profile and stable across encounters. Never derive it from a visible device or account identifier. |
-| Privacy flag | The person sharing the profile controls whether recipients may retain meeting time and place. |
+| Meeting details flag | One switch controls whether recipients may retain meeting time and place. On by default. |
+| Saving flag | Controls whether others can save the profile or only view it while reachable. Saving is allowed by default. |
 | Bio | Provide Bold, Italic and Emoji controls with live formatting. Support selected text and new typing without requiring Markdown. Preserve formatting across supported platforms without loading remote content. |
+
+Each profile also holds a private setting for the message lifetime its composer selects by default. It starts as Standard. It is never shared with others.
+
+Changes to either flag apply to future meetings only. Copies already saved stay as they were. Orbit apps enforce the flags on the receiving device. They cannot stop someone from copying what they can see, so never describe view only as copy protection.
 
 ### Profile photos
 
 - Offer **Choose photo** on the Profile step of onboarding and when creating or editing a profile. Present both sources in a sheet within the form. Keep setup at three screens.
 - **Photo Library** uses the system picker for a single image without requesting broad library access. **Take Photo** opens the camera for a still image with a retake option. Request camera access only when someone chooses to take a photo or scan an invitation. If access is denied or the camera is unavailable, explain why and keep Photo Library available.
 - Preview the circular portrait before applying it. On supported devices, offer **Style with Apple Intelligence** as an optional action using on-device Image Playground. Show a labeled thumbnail picker with **Original** selected by default and supported styles such as **Animation**, **Illustration** and **Sketch**. Mark the selection, update the preview and let people return to Original before accepting. Allow a description of the desired setting when supported. Never send photos or prompts to external providers. Hide the action when unavailable. If generation fails or is canceled, keep the original usable.
+- Offer automatic enhancement and precise background replacement when supported on device. Keep Original available, never process photos off the device and hide unavailable tools.
 - **Use Photo** updates only the current draft and its public preview. Commit the photo on Save or Finish setup. Cancellation or a failed import preserves the previous portrait and other edits. Leave the library original untouched. Retain and exchange only the standardized, metadata-free thumbnail after saving. Discard temporary images when finished.
 
 ## Identity and storage
@@ -46,17 +53,29 @@ A person can create and manage multiple independent profiles. At most one may be
 - Do not expose shared identifiers, keys or device metadata that link profiles. Never match on photos, names, bios or Bluetooth device identity. Account for transport-level correlation in the separate protocol design. Reused public content may still let people recognize each other.
 - Let users securely save another person’s public profile. Encrypt saved profiles, photos and permitted meeting details at rest. Protect keys with the iOS Keychain. Prevent disclosure through logs, caches, backups and app switcher previews.
 
+### App lock
+
+Always require Face ID, Touch ID or the device passcode to open Orbit and when returning to it from the background. Relaying, message reception and generic notifications continue while the app is locked. Received content stays encrypted and unread.
+
+### Blocking, deletion and recovery
+
+- Blocking is silent and applies only to the local profile that blocks. Hide the person from every view and drop their messages, emoji and requests. Never suggest that another local or remote profile is related. A blocked person can return under a new profile. Opaque traffic may still be relayed for them.
+- Removing a contact erases their saved profile, meeting details, connection and chat from this device. Deleting a local profile erases its contacts, chats, groups and keys after confirmation. Copies on other people’s devices remain.
+- Profiles and contacts cannot be recovered on another device in version 1. Exclude them and their keys from backups and explain this before deletion.
+
 ## People views
 
 Each view is scoped to the selected local profile. Hop counts measure Bluetooth links from this device. One hop is direct and two hops use one relay. Reachability does not establish physical distance.
 
 | View | Who appears |
 | --- | --- |
-| Near Me | Saved profiles currently reachable by a direct Bluetooth connection. |
-| In Proximity | Saved profiles currently reachable in one or two hops, including Near Me. |
+| Near Me | Shared profiles currently reachable by a direct Bluetooth connection, saved or not. |
+| In Proximity | Shared profiles currently reachable in one or two hops, including Near Me, saved or not. |
 | People Met | All profiles saved through encounters, including those currently offline. |
 
-Remove expired reachability from both live views. Show a profile only once even when multiple routes exist. Losing reachability must not erase a saved contact.
+Distinguish people not yet saved with a text label. Allow viewing their profile, saving it when the saving flag permits, sending an emoji and requesting a connection. Saving needs no approval and does not notify the other person.
+
+Remove expired reachability from both live views. Show a profile only once even when multiple routes exist. Losing reachability must not erase a saved contact. Discard unsaved profiles when they are no longer reachable.
 
 ## Profile interactions
 
@@ -65,6 +84,14 @@ Offer **Send Emoji** on a reachable person’s profile so someone can wave 👋 
 - Let the sender choose and send exactly one emoji. Accept a single combined emoji such as 👋🏽 or 👩‍🚀. Reject text, multiple emoji and attachments.
 - Deliver it privately from the currently shared profile to the selected recipient over the live Bluetooth mesh. Apply the same authentication, encryption and duplicate suppression as direct messages. If unreachable, indicate that sending is unavailable. Never queue it for later.
 - Show the emoji and sender to the recipient in Orbit’s interactions for the receiving profile. Let them view it without opening a chat. Sending or viewing an emoji must never create a conversation, add a chat history entry or publish a reaction on the person’s profile.
+
+### Connections
+
+A one-to-one chat requires a connection approved by both people. A stranger can send an emoji to get attention, but never a message.
+
+- Offer **Connect** on a reachable profile. The recipient sees the request in Activity and explicitly accepts or declines. The request carries no free text. An emoji never creates or implies a connection.
+- Bind the connection to the two profiles involved. Reject one-to-one messages from anyone else at the protocol level. Rate limit emoji and requests from strangers.
+- Either person can end the connection. Blocking or removing the contact ends it. Group membership does not create one.
 
 ## Meeting privacy
 
@@ -89,12 +116,14 @@ The creator must choose **Public** or **Private** before opening a group. Show t
 
 ### Message lifetime and local history
 
+Start each composer with the active profile’s default message lifetime.
+
 Provide **Message privacy** in the profile and in every group’s details for members and admins. Explain who can read messages in that group, the standard history limit, independent ephemeral viewing and screenshot limitations. Keep membership rules separate from each sender’s message lifetime choice.
 
 For every message, the sender can choose **Standard** or **Ephemeral** before sending. Show the selected mode in the composer and identify ephemeral messages to recipients. Apply the same rules in one-to-one, public group and private group chats. Preserve the sender’s choice across the mesh. Recipients and group admins cannot convert an ephemeral message to standard history.
 
-- **Standard.** Each participant may keep encrypted local history for up to 90 days by default, measured from the original send time. Reading, reopening or reconnecting never restarts the clock. Hide expired content immediately and purge it at the first opportunity, before displaying history after suspension or restart.
-- **Ephemeral.** Treat a message as read when its content is first presented to the recipient in the active, visible conversation, including through VoiceOver. Delivery, a notification, a chat list preview or opening a conversation with the message offscreen does not count. Keep unread content encrypted locally under the same default age limit.
+- **Standard.** Each participant may keep encrypted local history for up to 90 days, measured from the original send time. Reading, reopening or reconnecting never restarts the clock. Hide expired content immediately and purge it at the first opportunity, before displaying history after suspension or restart.
+- **Ephemeral.** Treat a message as read when its content is first presented to the recipient in the active, visible conversation, including through VoiceOver. Delivery, a notification, a chat list preview or opening a conversation with the message offscreen does not count. Keep unread content encrypted locally for at most 24 hours from the original send time, then delete it.
 - **On first read**, consume the message and delete its stored content. Keep only the in-memory presentation needed to finish reading it during that visit. Clear it when the recipient leaves the conversation, switches profiles, backgrounds the app or ends the session. Returning to the chat, restoring a window or receiving a duplicate must never reveal it again. Folding or unfolding the Duo while continuing to read is the same visit.
 - **In groups**, each participant consumes their own copy independently. One person reading a message must never remove another person’s unread copy. Deletion requires no network connection, public read receipt or group-wide acknowledgment.
 - Keep ephemeral content out of the sender’s persistent history, notification previews, chat list snippets, search indexes, quoted replies, forwarding, logs and backups. Delete derived copies of expired standard messages under Orbit’s control. Local history must never supply missed messages to offline participants.
@@ -111,6 +140,8 @@ The goal is to keep all Orbit content out of screenshots and recordings, includi
 
 1. **In-person invitation.** A current administrator displays a short-lived, single-use QR invitation. The joining person scans it in the administrator’s presence, reviews the group and confirms the profile to use. Bind redemption to that profile and the administrator’s live, direct BLE session. Reject expired, replayed or forwarded invitations without the in-person exchange. The QR code carries invitation verification data only. Keep chat content, persistent credentials and group keys out of it.
 2. **Access request.** An administrator can enable or disable requests for the group. When enabled, a reachable nonmember can request access using the selected profile. A current administrator must explicitly approve or decline. A pending or declined request grants no access. When requests are disabled, only in-person invitations can admit new members.
+
+When requests are enabled, list the group to people within seven Bluetooth links while one of its admins is reachable. Show only its name and that it is private. Omit the member list, member count and admin identity. Explain this visibility beside the setting.
 
 Verify admin authority when granting access. Ordinary members and forwarding devices cannot admit others. Expose only the group information needed to request access. Protect group content and the member list from applicants and nonmember relays. When a member leaves or is removed, revoke their ability to send or decrypt future messages. Admission must not trigger a backlog download.
 
@@ -211,7 +242,7 @@ Measure energy efficiency on physical devices with Instruments or equivalent too
 13. Verify that all chat modes work without microphone permission and reject audio content.
 14. In each chat type, send both modes. Verify that offscreen, concealed and merely delivered messages remain unread. Read an ephemeral message, leave and reopen offline, then relaunch and replay a duplicate. Verify the content never returns, including in previews, search or quotes.
 15. In a group, have one recipient read while another waits. Verify independent deletion and continued access for the unread recipient. Check that folding the Duo mid-read preserves the current visit.
-16. Test the default 90-day boundary for standard history and unread ephemeral messages, including expiry during suspension. Verify that reopening the conversation cannot extend retention.
+16. Test the 90-day boundary for standard history and the 24-hour boundary for unread ephemeral messages, including expiry during suspension. Verify that reopening the conversation cannot extend retention.
 17. Test screenshots, recording, mirroring and app switcher snapshots on supported physical devices, including QR invitations and both Duo displays. Record any exposed content and document platform limits separately from successful protections.
 18. Verify direct and group message alerts, admin requests, invitations and responses with notifications enabled and denied. Test foreground, locked, background and Focus behavior on physical devices with Wi-Fi and cellular disabled.
 19. Verify generic previews, duplicate suppression and profile switching. Dismiss an ephemeral alert and confirm its message remains unread. Confirm stale alerts cannot reveal expired content or open another profile. Check that relay-only devices receive no alerts.
@@ -221,13 +252,12 @@ Measure energy efficiency on physical devices with Instruments or equivalent too
 23. Complete onboarding with each combination of Bluetooth and notification decisions. Confirm denial does not block setup, returning to a previous step keeps edits, and a hidden profile stays hidden through layout changes.
 24. In onboarding and Edit profile, try both photo sources, retake, cancel, deny camera access and fail a library import. Change posture during review. Verify draft isolation, preview, save and metadata removal.
 25. Test with Apple Intelligence enabled, disabled and unsupported. With internet access off, try a style, revert, cancel and accept a result. Verify no external provider is offered and the original remains usable after failure.
+26. As a stranger one and two hops away, view a profile, send an emoji and request a connection. Verify messages are rejected until the request is accepted and again after the connection ends. Verify a view-only profile offers no save action and disappears when unreachable.
+27. Block a person and verify nothing from them appears, they receive no signal and other local profiles are unaffected. Delete a contact and a profile and verify nothing remains, including in backups.
+28. Verify app lock on launch and return from background, with biometrics unavailable, and while messages arrive. Repeat the main flows on iPad and Mac.
 
 ## Open decisions
 
-- Should Orbit offer separate tools for automatic photo enhancement or precise background replacement if supported locally? Image Playground generates variations and may change facial features or the scene.
-- Should saving require mutual consent? Should People Met include an encounter when neither person saves a profile?
-- Should meeting permission apply separately to time and place? What happens to previously saved details if permission changes?
-- What are the defaults for sharing and meeting privacy? How should blocking, forgetting contacts and deleting local profiles work?
-- Should contacts be recoverable after device loss? Should opening saved profiles require Face ID or a passcode?
-- How should request-enabled private groups be discovered, and what information may appear before admission?
-- Which message mode should the composer select by default? Should users be able to change the 90-day history limit, and should unread ephemeral messages expire sooner?
+- Confirm that accepting a connection saves both profiles, including one marked view only.
+- Decide what Orbit should do on a device with no passcode, since unlocking is always required.
+- Approve the wire protocol proposed in [PROTOCOL.md](PROTOCOL.md).

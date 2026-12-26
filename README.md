@@ -25,21 +25,23 @@ Use **Folded** and **Unfolded** to explore the iPhone Duo layouts. Switch betwee
 | Feature | Intended behavior |
 | --- | --- |
 | Profiles | Share one profile at a time. Each profile has separate contacts, chats and notifications. |
-| People | **Near Me** shows direct connections. **In Proximity** includes saved contacts up to two Bluetooth links away. **People Met** includes saved contacts even when offline. |
+| People | **Near Me** shows people in direct range. **In Proximity** includes people up to two Bluetooth links away. Neither requires a saved contact. **People Met** includes saved contacts even when offline. |
 | Meeting privacy | The person you meet controls whether you can save when and where you met. |
+| Connections | Anyone nearby can send an emoji. One-to-one messages need a connection both people approved. |
 | Chat | Send text in direct conversations or public and private groups. Private groups require an in-person admin invitation or an approved access request. |
-| History | Standard messages stay on participants’ devices for up to 90 days by default. Each recipient can read an ephemeral message during one visit. Screenshots remain possible on iOS. |
+| History | Standard messages stay on participants’ devices for up to 90 days. Each recipient can read an ephemeral message during one visit. Screenshots remain possible on iOS. |
 | Mesh | Phones automatically relay live traffic over up to seven Bluetooth links. Relays never hold messages for offline delivery. |
 
 ## Native development
 
-Open [Orbit.xcodeproj](Orbit.xcodeproj) in Xcode, select the **Orbit** scheme and run it on a compatible iOS simulator. The project currently targets iOS 27.3. The product minimum is iOS 26.0, so the deployment settings still need alignment.
+Open [Orbit.xcodeproj](Orbit.xcodeproj) in Xcode, select the **Orbit** scheme and run it on a compatible iOS simulator. The project targets iOS 26.0 and later and uses the Swift 6 language mode.
 
 The browser prototype simulates device behavior. Discovery, direct messaging, relaying and energy use will need physical-device testing, including locked and background operation.
 
 ## Project guides
 
 - [Product requirements](REQUIREMENTS.md) cover privacy, mesh behavior, acceptance checks and open decisions.
+- [Protocol proposal](PROTOCOL.md) covers the Bluetooth packet format, encryption and photo encoding shared with Android.
 - [Design guide](Design/README.md) describes the five prototype flows, sample assets and SwiftUI handoff.
 - [Development guidelines](AGENTS.md) define platform, connectivity and testing constraints.
 - [Icon Composer document](Orbit/Orbit.icon) contains the editable app icon.
