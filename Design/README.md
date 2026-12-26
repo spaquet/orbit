@@ -10,12 +10,12 @@ Select **Try onboarding** for one continuous three-step walkthrough. Start at We
 
 In **Try onboarding** (step 3) or **Identity → Edit profile**, select **Choose photo**. Pick a sample from **Photo Library** or use **Take Photo** and try **Retake**. Review the circular crop, then select **Use Photo** to update the draft. Closing the review discards the candidate. Save or finish setup to commit it.
 
-The demo simulates a supported device. Try **Style with Apple Intelligence**, then switch between the sample illustration and **Show Original** before accepting. The demo uses local portraits and a visual effect. It never opens a real camera, reads the library or invokes a model.
+The demo simulates a supported device. Under **Style with Apple Intelligence**, tap **Animation**, **Illustration** or **Sketch** to update the large preview. A ring marks the selected thumbnail. Tap **Original** to undo the effect. The demo uses local portraits and simulated filters. It never opens a real camera, reads the library or invokes a model.
 
 ### Native photo controls
 
 - Present a confirmation dialog, [PhotosPicker](https://developer.apple.com/documentation/photosui/photospicker) for one image, or a still camera with a just-in-time permission prompt. If capture fails or is denied, return to the source choices with an explanation. If a library item is unavailable offline, offer another selection. Preserve form edits throughout.
-- Check SwiftUI’s `supportsImagePlayground` before offering [Image Playground](https://developer.apple.com/documentation/imageplayground). Pass the selected image to `imagePlaygroundSheet` as `sourceImage`. Restrict `imagePlaygroundGenerationStyle` to supported on-device styles such as illustration, excluding external providers. Hide styling if local processing cannot be assured.
+- Check SwiftUI’s `supportsImagePlayground` before offering [Image Playground](https://developer.apple.com/documentation/imageplayground). Pass the selected image to `imagePlaygroundSheet` as `sourceImage`. Use the selected thumbnail as the initial `imagePlaygroundGenerationStyle` and restrict the available choices to supported on-device styles, excluding external providers. Hide styling if local processing cannot be assured.
 - Let the person suggest a setting such as “a garden at dusk” in the system sheet. Describe the result as a new interpretation. Return to review on completion or cancellation. Keep **Use Photo** available without styling. Apply the same [photo privacy and thumbnail rules](../REQUIREMENTS.md#profile-photos) to both versions.
 
 ## Explore the flows

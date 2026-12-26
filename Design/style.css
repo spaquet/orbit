@@ -815,8 +815,43 @@ button.row:hover {
 .mode.on {
   color: var(--accent);
 }
-.avatar.illustration img {
-  filter: grayscale(1) contrast(1.6) sepia(0.65) hue-rotate(165deg);
+.avatar.styleAnimation img {
+  filter: saturate(1.85) contrast(1.18) brightness(1.1);
+}
+.avatar.styleIllustration img {
+  filter: sepia(0.85) contrast(1.25) saturate(1.6) hue-rotate(160deg);
+}
+.avatar.styleSketch img {
+  filter: grayscale(1) brightness(1.45) contrast(1.8);
+}
+.sheet .heroBtns {
+  margin: 0;
+}
+.styleTitle {
+  margin: 10px 0 8px;
+  font-size: 16px;
+}
+.photoStyles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.photoStyles button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+  border-radius: 14px;
+}
+.photoStyles [aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 650;
+}
+.photoStyles [aria-pressed="true"] .avatar {
+  border-radius: 50%;
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
 }
 .sheetBg {
   position: absolute;

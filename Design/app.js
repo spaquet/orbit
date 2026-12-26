@@ -167,9 +167,9 @@ const scroll = (body) => `<div class="scroll">${body}</div>`;
 const title = (t, right = "") => `<div class="title"><h1>${t}</h1><div class="actions">${right}</div></div>`;
 const bar = (t = "", r = '<span class="gap"></span>') =>
   `<div class="bar">${round("back", "chevron.left", "Back")}<strong>${t}</strong>${r}</div>`;
-const ava = (i, size = 48, live = false, styled = false) =>
-  `<span class="avatar ${styled ? "illustration" : ""} ${live ? "live" : ""} ${i === "group" ? "group" : ""}" style="--sz:${size}px">${i === "group" ? icon("person.2", size * 0.55) : `<img src="${typeof i === "number" ? "assets/" + i + ".jpg" : i}" alt="">`}</span>`;
-const portrait = (p, size) => ava(p.photo, size, false, p.styled);
+const ava = (i, size = 48, live = false, photoStyle = "Original") =>
+  `<span class="avatar style${photoStyle} ${live ? "live" : ""} ${i === "group" ? "group" : ""}" style="--sz:${size}px">${i === "group" ? icon("person.2", size * 0.55) : `<img src="${typeof i === "number" ? "assets/" + i + ".jpg" : i}" alt="">`}</span>`;
+const portrait = (p, size) => ava(p.photo, size, false, p.photoStyle);
 const row = (symbol, text, value = "") =>
   `<div class="row">${icon(symbol)}<span class="grow">${text}</span><small>${value}</small></div>`;
 const empty = (sym, t, p) => `<div class="empty">${icon(sym, 40)}<h2>${t}</h2><p>${p}</p></div>`;
@@ -623,6 +623,13 @@ function promptSheet(d) {
   <div>${btn("decide:no", "Don’t Allow", "text")}${btn("decide:yes", "Allow", "text")}</div></section></div>`;
 }
 let bluetooth = true;
+function photoStylePicker(candidate) {
+  const styles = ["Original", "Animation", "Illustration", "Sketch"];
+  return `<div class="photoStyles" role="group" aria-label="Style with Apple Intelligence">
+    ${styles.map((style) => `<button data-act="stylePhoto:${style}" aria-pressed="${style === candidate.photoStyle}">
+      ${ava(candidate.photo, 48, false, style)}${style}</button>`).join("")}
+  </div>`;
+}
 function sheet(d) {
   const a = d.modal;
   if (!a) return "";
@@ -710,11 +717,14 @@ function sheet(d) {
     case "reviewPhoto":
       t = "Review photo";
       body =
-        portrait(d.candidate, 132) +
-        hint(d.candidate.styled ? "Illustration · Simulated preview" : "Original photo") +
-        btn("stylePhoto", d.candidate.styled ? "Show Original" : "Style with Apple Intelligence", "text full") +
-        (d.candidate.camera ? btn("camera", "Retake", "text full") : "") +
-        btn("usePhoto", "Use Photo", "cta full");
+        portrait(d.candidate, layout === "Tabletop" ? 82 : 120) +
+        '<h3 class="styleTitle">Style with Apple Intelligence</h3>' +
+        photoStylePicker(d.candidate) +
+        hint("Simulated previews") +
+        '<div class="heroBtns">' +
+        (d.candidate.camera ? btn("camera", "Retake", "secondary") : "") +
+        btn("usePhoto", "Use Photo", "cta") +
+        "</div>";
       break;
     case "library":
       t = "Photo Library";
@@ -1121,15 +1131,15 @@ function act(action, j) {
       d.modal = "camera";
       break;
     case "photo":
-      d.candidate = { photo: v === "camera" ? 3 : +v, camera: v === "camera", styled: false };
+      d.candidate = { photo: v === "camera" ? 3 : +v, camera: v === "camera", photoStyle: "Original" };
       d.modal = "reviewPhoto";
       break;
     case "stylePhoto":
-      d.candidate.styled = !d.candidate.styled;
+      d.candidate.photoStyle = v;
       break;
     case "usePhoto":
       d.edit.photo = d.candidate.photo;
-      d.edit.styled = d.candidate.styled;
+      d.edit.photoStyle = d.candidate.photoStyle;
       delete d.candidate;
       d.modal = "";
       break;
@@ -1176,6 +1186,7 @@ function act(action, j) {
       d.modal = a;
   }
   render();
+  if (a === "stylePhoto") $(`[data-j="${j}"] .photoStyles [aria-pressed="true"]`)?.focus();
   if (note) toast(focus, note);
   if (a === "search" || a === "send")
     $('[data-j="' + j + '"] [data-key="' + (a === "send" ? "draft" : "query") + '"]')?.focus();
