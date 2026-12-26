@@ -23,7 +23,7 @@ On the unfolded display, pair the profile form with a live public preview, conve
 
 ## My profiles
 
-A person can create and manage multiple independent profiles. At most one may be shared at a time. Make the currently shared profile obvious and allow sharing to stop. Browsing or editing a profile must not silently share it. Sharing stays off until the person turns it on, including in the onboarding choice.
+A person can create and manage multiple independent profiles. At most one may be shared at a time. Make the currently shared profile obvious and allow sharing to stop. Browsing or editing a profile must not silently share it. Sharing stays off until the person turns it on, including in the onboarding choice. After any restart, return to the same selected profile and sharing state.
 
 | Public field | Requirement |
 | --- | --- |
@@ -42,8 +42,8 @@ Changes to either flag apply to future meetings only. Copies already saved stay 
 
 - Offer **Choose photo** on the Profile step of onboarding and when creating or editing a profile. Present both sources in a sheet within the form. Keep setup at three screens.
 - **Photo Library** uses the system picker for a single image without requesting broad library access. **Take Photo** opens the camera for a still image with a retake option. Request camera access only when someone chooses to take a photo or scan an invitation. If access is denied or the camera is unavailable, explain why and keep Photo Library available.
-- Preview the circular portrait before applying it. On supported devices, offer **Style with Apple Intelligence** as an optional action using on-device Image Playground. Show a labeled thumbnail picker with **Original** selected by default and supported styles such as **Animation**, **Illustration** and **Sketch**. Mark the selection, update the preview and let people return to Original before accepting. Allow a description of the desired setting when supported. Never send photos or prompts to external providers. Hide the action when unavailable. If generation fails or is canceled, keep the original usable.
-- Offer automatic enhancement and precise background replacement when supported on device. Keep Original available, never process photos off the device and hide unavailable tools.
+- Preview the circular portrait before applying it. On supported devices, offer **Style with Apple Intelligence** as an optional action using Image Playground. It works on the device on iOS 26 and on Apple’s servers (Private Cloud Compute) from iOS 27. There, before the first use, explain that the photo and description are sent to Apple and that internet access is needed, and let the person cancel. Show a labeled thumbnail picker with **Original** selected by default and supported styles such as **Animation**, **Illustration** and **Sketch**. Mark the selection, update the preview and let people return to Original before accepting. Allow a description of the desired setting when supported. Never send photos or prompts to anyone else, including external providers. Hide the action when unavailable. If generation fails or is canceled, keep the original usable.
+- Offer automatic enhancement and precise background replacement when supported on device. Keep Original available, never run these two tools off the device and hide unavailable tools.
 - **Use Photo** updates only the current draft and its public preview. Commit the photo on Save or Finish setup. Cancellation or a failed import preserves the previous portrait and other edits. Leave the library original untouched. Retain and exchange only the standardized, metadata-free thumbnail after saving. Discard temporary images when finished.
 
 ## Identity and storage
@@ -283,7 +283,7 @@ Measure energy efficiency on physical devices with Instruments or equivalent too
 22. Check group privacy as a member and admin in both group types. Test direct and group links with punctuation, queries, unsupported schemes and embedded markup. Confirm that rendering or canceling a link makes no network request.
 23. Complete onboarding with each combination of Bluetooth and notification decisions. Confirm denial does not block setup, returning to a previous step keeps edits, and a hidden profile stays hidden through layout changes.
 24. In onboarding and Edit profile, try both photo sources, retake, cancel, deny camera access and fail a library import. Change posture during review. Verify draft isolation, preview, save and metadata removal.
-25. Test with Apple Intelligence enabled, disabled and unsupported. With internet access off, try a style, revert, cancel and accept a result. Verify no external provider is offered and the original remains usable after failure.
+25. Test with Apple Intelligence enabled, disabled and unsupported. Try a style, revert, cancel and accept a result, on iOS 26 with internet access off. On iOS 27, verify the notice before the first use, that canceling it sends nothing, and that a style fails without internet access. Verify no external provider is offered and the original remains usable after failure.
 26. As a stranger one and two hops away, view a profile, send an emoji and request a connection. Verify messages are rejected until the request is accepted and again after the connection ends. Verify a view-only profile offers no direct save action in either direction, that an accepted save request saves both profiles, that declining saves neither and disappears when unreachable.
 27. Block a person and verify nothing from them appears, they receive no signal and other local profiles are unaffected. Delete a contact and a profile and verify nothing remains, including in backups.
 28. Verify app lock on launch and return from background, with biometrics unavailable, with no passcode set, and while messages arrive. Repeat the main flows on iPad and Mac.
@@ -296,5 +296,3 @@ Measure energy efficiency on physical devices with Instruments or equivalent too
 ## Open decisions
 
 - Confirm the protocol values marked † in [PROTOCOL.md](PROTOCOL.md) on physical devices.
-- Decide whether sharing resumes after Orbit restarts. The app currently resumes it, but only for the profile it was turned on for.
-- Decide whether to offer Image Playground styles on iOS 27 and later. The app hides them there because Apple’s documentation no longer confirms that processing stays on the device.

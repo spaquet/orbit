@@ -61,7 +61,7 @@ final class OrbitModel {
         let selected = profiles.first { $0.id == saved }
         // Loading another profile now would replace the saved selection before the next attempt can use it.
         guard selected != nil || !hasUnreadableProfiles else { return }
-        // Sharing continues only for the profile it was turned on for. If that profile can't be opened, stay hidden instead
+        // A restart never changes the choice: the same profile is shared again. If it can't be opened, stay hidden instead
         // of exposing another one.
         isSharing = selected != nil && UserDefaults.standard.bool(forKey: Setting.sharing)
         load(selected ?? profiles.first)

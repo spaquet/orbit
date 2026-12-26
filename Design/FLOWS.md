@@ -39,7 +39,7 @@ The sender and recipient examples are separate fixtures. Connect with Sofia to s
 
 | Control | Behavior |
 | --- | --- |
-| Choose photo → Photo Library or Take Photo → Review photo | Try Retake, Enhance, Replace background or a supported style. Original resets the sample. Use Photo changes the draft. Save or Finish setup commits it. The same tools appear on group forms. Native tools run on device and hide when unavailable. |
+| Choose photo → Photo Library or Take Photo → Review photo | Try Retake, Enhance, Replace background or a supported style. Original resets the sample. Use Photo changes the draft. Save or Finish setup commits it. The same tools appear on group forms. Native tools hide when unavailable. They run on device, except that styles use Apple’s servers from iOS 27, after a notice. |
 | Bio → Bold, Italic, Emoji | Format selected text or new typing and check the live public preview. |
 | Let others save when and where we met | On for new profiles. Gives recipients permission to retain time and place for future encounters. Existing copies stay unchanged. |
 | Allow saving | On by default. Turning it off makes direct saving unavailable in both directions. Connected people can still agree to save each other. |

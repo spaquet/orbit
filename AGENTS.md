@@ -38,7 +38,7 @@ Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavio
 
 ## Bluetooth mesh and energy use
 
-- Use Bluetooth only for discovery, profile exchange, chat, and message relaying. Do not use Wi-Fi, cellular data, internet services, or transports that can silently switch to another radio.
+- Use Bluetooth only for discovery, profile exchange, chat, and message relaying. Do not use Wi-Fi, cellular data, internet services, or transports that can silently switch to another radio. The only feature that may use the internet is an optional photo style, which runs on Apple’s servers from iOS 27 and needs a notice before the first use.
 - Use Core Bluetooth on iOS. Keep the Bluetooth Low Energy protocol interoperable with Android.
 - Use a decentralized BLE peer-to-peer mesh for discovery, profile exchange and chat. Prefer direct links. Bound relay hops, packet lifetime, retries, queues and duplicate processing. Limit chat to seven Bluetooth links and proximity to two. Reduce broadcast reach in dense meshes.
 - Relay automatically while participating. When sharing is off, relay only if no profile identity or presence is exposed. Bluetooth activity may still be detectable.

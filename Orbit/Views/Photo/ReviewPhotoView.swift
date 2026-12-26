@@ -15,6 +15,9 @@ struct ReviewPhotoView: View {
     @State private var working: Look?
     @State private var problem = false
     @State private var showsPlayground = false
+    @State private var showsServerNotice = false
+    /// Remembered on this device, so the notice appears once.
+    @AppStorage("acceptedPhotoStyleServers") private var acceptedServers = false
     @State private var requestedStyle = ImagePlaygroundStyle.animation
 
     @State private var zoom: CGFloat = 1
@@ -33,12 +36,12 @@ struct ReviewPhotoView: View {
         (.animation, "Animation", "sparkles"), (.illustration, "Illustration", "paintpalette"), (.sketch, "Sketch", "pencil.and.scribble"),
     ]
 
-    /// Whether to offer styles from Apple Intelligence.
+    /// Whether a style sends the photo to Apple.
     ///
-    /// - Important: Privacy. Photos must never be processed off the device. From iOS 27, Apple's documentation no longer lets
-    ///   Orbit confirm this for Image Playground, so styles are hidden there. Don't enable them without that assurance.
-    private var offersStyles: Bool {
-        if #available(iOS 27, *) { false } else { supportsImagePlayground }
+    /// - Important: Privacy. Image Playground works on the device on iOS 26, and on Apple's servers (Private Cloud Compute)
+    ///   from iOS 27. No option keeps it on the device there. Keep the notice before the first use.
+    private var stylesUseServers: Bool {
+        if #available(iOS 27, *) { true } else { false }
     }
 
     private var image: UIImage { results[look] ?? source }
@@ -49,7 +52,7 @@ struct ReviewPhotoView: View {
                 VStack(spacing: 20) {
                     portrait
                     Text("Drag or pinch to adjust the photo.").font(.footnote).foregroundStyle(Color(.slate))
-                    if offersStyles { stylePicker }
+                    if supportsImagePlayground { stylePicker }
                     adjustments
                     if let retake {
                         Button("Retake") {
@@ -74,6 +77,15 @@ struct ReviewPhotoView: View {
             }
             .alert("This change isn’t available", isPresented: $problem) {} message: {
                 Text("The original photo is unchanged.")
+            }
+            .alert("Send photo to Apple?", isPresented: $showsServerNotice) {
+                Button("Continue") {
+                    acceptedServers = true
+                    showsPlayground = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your photo and any description you add are sent to Apple’s servers to create this style. This needs internet access.")
             }
         }
         .imagePlaygroundSheet(isPresented: $showsPlayground, concept: "", sourceImage: Image(uiImage: source)) { url in
@@ -158,7 +170,9 @@ struct ReviewPhotoView: View {
                     }
                 }
             }
-            Text("Each style creates a new interpretation of your photo.").font(.footnote).foregroundStyle(Color(.slate))
+            Text(stylesUseServers
+                ? "Each style creates a new interpretation of your photo on Apple’s servers. This needs internet access."
+                : "Each style creates a new interpretation of your photo.").font(.footnote).foregroundStyle(Color(.slate))
         }
     }
 
@@ -168,7 +182,7 @@ struct ReviewPhotoView: View {
                 select(value, results[value])
             } else if case .style(let style) = value {
                 requestedStyle = style
-                showsPlayground = true
+                if stylesUseServers, !acceptedServers { showsServerNotice = true } else { showsPlayground = true }
             }
         } label: {
             VStack(spacing: 8) {
@@ -187,7 +201,7 @@ struct ReviewPhotoView: View {
 
     private var adjustments: some View {
         VStack(spacing: 0) {
-            if !offersStyles {
+            if !supportsImagePlayground {
                 toolRow(.original, "Original", "photo") { select(.original, nil) }
                 Divider()
             }
