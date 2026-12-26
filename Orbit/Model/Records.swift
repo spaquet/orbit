@@ -192,3 +192,18 @@ nonisolated struct AccountState: Codable, Sendable {
     /// Admins this profile asked for access. Only they can add it to a group.
     var awaitedAdmins: [ProfileID: Date] = [:]
 }
+
+nonisolated extension AccountState {
+    /// Fields added by a later version start empty, so an update never discards what is already stored.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ initial: T) throws -> T {
+            try values.decodeIfPresent(T.self, forKey: key) ?? initial
+        }
+        self.init(
+            people: try value(.people, [:]), blocked: try value(.blocked, []), groups: try value(.groups, [:]),
+            requests: try value(.requests, []), emoji: try value(.emoji, []), events: try value(.events, []),
+            unread: try value(.unread, []), hasNewActivity: try value(.hasNewActivity, false),
+            received: try value(.received, [:]), awaitedAdmins: try value(.awaitedAdmins, [:]))
+    }
+}

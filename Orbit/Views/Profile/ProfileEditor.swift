@@ -59,7 +59,7 @@ struct ProfileEditor: View {
                     NavigationLink("Delete my profile") {
                         DeleteProfileView {
                             dismiss()
-                            model.deleteProfile()
+                            Task { await model.deleteProfile() }
                         }
                     }
                     .foregroundStyle(Color(.signal))

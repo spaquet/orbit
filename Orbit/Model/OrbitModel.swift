@@ -15,6 +15,7 @@ final class OrbitModel {
     /// The person's choice. Bluetooth can still be off.
     private(set) var isSharing = false
     @ObservationIgnored private let mesh: Mesh
+    @ObservationIgnored private var isDeleting = false
     @ObservationIgnored private let store = ProfileStore.standard()
 
     private enum Setting {
@@ -113,8 +114,18 @@ final class OrbitModel {
     }
 
     /// Erases the selected profile with everything it holds on this device.
-    func deleteProfile() {
-        guard let id = account?.localID else { return }
+    func deleteProfile() async {
+        guard let account, !isDeleting else { return }
+        isDeleting = true
+        defer { isDeleting = false }
+        let id = account.localID
+        if isVisible, !account.live.isEmpty {
+            // Give reachable admins a moment to learn that this member left.
+            account.leaveAllGroups()
+            try? await Task.sleep(for: .seconds(1))
+        }
+        guard self.account?.localID == id else { return }
+        account.stopSharing()
         mesh.stop()
         store.erase(id)
         profiles.removeAll { $0.id == id }

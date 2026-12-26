@@ -44,13 +44,18 @@ final class BluetoothRadio: NSObject, LinkLayer {
     private struct Backoff {
         var failures = 0
         var until = Date.distantPast
+        /// Already linked the other way round, so connecting again would only cost energy.
+        var isDuplicate = false
     }
 
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var peripheral: CBPeripheralManager?
     @ObservationIgnored private var outbox: CBMutableCharacteristic?
     @ObservationIgnored private var isRunning = false
-    @ObservationIgnored private var isInBackground = false
+    /// True until a window appears, because iOS can relaunch Orbit in the background.
+    @ObservationIgnored private var isInBackground = true
+    /// Connections iOS kept from before a relaunch. Their sessions are gone, so they are closed.
+    @ObservationIgnored private var restored: [CBPeripheral] = []
     @ObservationIgnored private var links: [LinkID: Link] = [:]
     /// Connecting and connected neighbors. Core Bluetooth needs a strong reference.
     @ObservationIgnored private var peripherals: [UUID: CBPeripheral] = [:]
@@ -71,8 +76,12 @@ final class BluetoothRadio: NSObject, LinkLayer {
     /// Creates the managers, which shows the system prompt the first time.
     func activate() {
         guard central == nil else { return }
-        central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
-        peripheral = CBPeripheralManager(delegate: self, queue: .main, options: [CBPeripheralManagerOptionShowPowerAlertKey: false])
+        central = CBCentralManager(delegate: self, queue: .main, options: [
+            CBCentralManagerOptionShowPowerAlertKey: false, CBCentralManagerOptionRestoreIdentifierKey: "orbit-central",
+        ])
+        peripheral = CBPeripheralManager(delegate: self, queue: .main, options: [
+            CBPeripheralManagerOptionShowPowerAlertKey: false, CBPeripheralManagerOptionRestoreIdentifierKey: "orbit-peripheral",
+        ])
     }
 
     func start() {
@@ -115,7 +124,7 @@ final class BluetoothRadio: NSObject, LinkLayer {
     func close(_ id: LinkID) {
         // A peripheral cannot disconnect a central, so only outgoing links close here.
         guard case .outgoing(let neighbor, _) = links[id]?.endpoint else { return }
-        backoffs[neighbor.identifier] = Backoff(until: .now + 60)
+        backoffs[neighbor.identifier] = Backoff(until: .now + 900, isDuplicate: true)
         central?.cancelPeripheralConnection(neighbor)
     }
 
@@ -144,6 +153,11 @@ final class BluetoothRadio: NSObject, LinkLayer {
         guard let link, links.removeValue(forKey: link.id) != nil else { return }
         linkCount = links.count
         if links.isEmpty { isolatedSince = .now }
+        if case .incoming = link.endpoint {
+            // The neighbor behind this link may be one whose second link was closed. Allow connecting to it again.
+            backoffs = backoffs.filter { !$0.value.isDuplicate }
+            if isInBackground { rescan(after: 1) }
+        }
         onEvent?(.down(link.id))
     }
 
@@ -218,6 +232,16 @@ final class BluetoothRadio: NSObject, LinkLayer {
         }
     }
 
+    /// A running scan reports each neighbor once. Starting over finds one that left or was put off.
+    private func rescan(after delay: Double) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, isRunning, isInBackground, central?.state == .poweredOn else { return }
+            central?.stopScan()
+            scan()
+        }
+    }
+
     private func scan() {
         guard isRunning, let central, central.state == .poweredOn else { return }
         guard peripherals.count < Self.maxOutgoing else { return central.stopScan() }
@@ -249,18 +273,26 @@ final class BluetoothRadio: NSObject, LinkLayer {
     private func fail(_ neighbor: CBPeripheral) {
         var backoff = backoffs[neighbor.identifier] ?? Backoff()
         backoff.failures += 1
-        backoff.until = .now + min(300, 5 * pow(2, Double(backoff.failures - 1)))
+        let delay = min(300, 5 * pow(2, Double(backoff.failures - 1)))
+        backoff.until = .now + delay
         if backoffs.count > 200 { backoffs = backoffs.filter { $0.value.until > .now } }
         backoffs[neighbor.identifier] = backoff
+        if isInBackground { rescan(after: delay + 0.5) }
     }
 }
 
 // MARK: - Central role
 
 extension BluetoothRadio: CBCentralManagerDelegate, CBPeripheralDelegate {
+    func centralManager(_ central: CBCentralManager, willRestoreState state: [String: Any]) {
+        restored = state[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+    }
+
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         updateStatus()
         if central.state == .poweredOn {
+            for neighbor in restored { central.cancelPeripheralConnection(neighbor) }
+            restored = []
             scheduleScan()
         } else {
             scanTask?.cancel()
@@ -341,6 +373,9 @@ extension BluetoothRadio: CBCentralManagerDelegate, CBPeripheralDelegate {
 // MARK: - Peripheral role
 
 extension BluetoothRadio: CBPeripheralManagerDelegate {
+    /// The service is published again once Bluetooth is ready, so nothing needs to be kept.
+    func peripheralManager(_ peripheral: CBPeripheralManager, willRestoreState state: [String: Any]) {}
+
     func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
         outbox = nil
         if peripheral.state == .poweredOn {

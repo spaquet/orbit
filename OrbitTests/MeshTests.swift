@@ -166,6 +166,22 @@ struct MeshTests {
         #expect(maya.account.inProximity.isEmpty)
     }
 
+    @Test(arguments: [7, 8]) func chatReachesSevenLinksAtMost(links: Int) async throws {
+        let (maya, theo) = (try Phone("Maya"), try Phone("Theo"))
+        Air.link(maya, theo)
+        #expect(await meet(maya, theo))
+        #expect(await connect(maya, theo))
+        maya.port.close(try #require(maya.port.ends.keys.first))
+        let chain = [maya] + (try (1..<links).map { _ in try Phone("Relay", shares: false) }) + [theo]
+        for (a, b) in zip(chain, chain.dropFirst()) { Air.link(a, b) }
+        maya.account.lookUp(theo.id)
+        // Seven relay delays take at most 1.6 seconds.
+        #expect(await eventually(links == 7 ? 8 : 2.5) { maya.account.live[theo.id] != nil } == (links == 7))
+        guard links == 7 else { return }
+        maya.account.sendText("Far away", ephemeral: false, to: theo.id)
+        #expect(await eventually { theo.texts(from: maya) == ["Far away"] })
+    }
+
     @Test func routingRotationKeepsTheSession() async throws {
         let (maya, theo) = (try Phone("Maya"), try Phone("Theo"))
         Air.link(maya, theo)
@@ -303,6 +319,15 @@ struct RetentionTests {
         #expect(conversation.messages.map(\.text) == ["kept"])
         conversation.purge()
         #expect(Conversation(id: conversation.id, vault: vault).messages.map(\.text) == ["kept"])
+    }
+
+    @Test func olderStateKeepsItsContent() throws {
+        struct Older: Codable { var blocked: [BlockedPerson] }
+        let vault = try Vault(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), key: ProfileKeys().storage)
+        let person = BlockedPerson(id: .random(), noiseKey: .random(32), name: "Kai")
+        try vault.save(Older(blocked: [person]), as: "state")
+        let state = try #require(try vault.load(AccountState.self, from: "state"))
+        #expect(state.blocked == [person] && state.people.isEmpty)
     }
 
     @Test func storedFilesAreEncrypted() throws {
@@ -450,6 +475,22 @@ struct GroupTests {
         Air.link(theo, zoe)
         #expect(await meet(theo, zoe))
         #expect(await eventually { zoe.account.state.groups[id]?.state == theo.account.state.groups[id]?.state })
+    }
+
+    @Test func deletedProfilesLeaveTheMemberList() async throws {
+        let (alex, theo) = (try Phone("Alex"), try Phone("Theo"))
+        Air.link(alex, theo)
+        #expect(await meet(alex, theo))
+        let id = try alex.account.createGroup(summary(true), allowsRequests: true, image: nil)
+        #expect(await eventually { !theo.account.joinableGroups.isEmpty })
+        #expect(await theo.account.join(try #require(theo.account.joinableGroups.first)) == .requested)
+        alex.account.answer(try #require(alex.account.state.groups[id]?.applicants.first), in: id, approve: true)
+        #expect(await eventually { theo.account.state.groups[id] != nil })
+        theo.account.leaveAllGroups()
+        #expect(await eventually { alex.account.state.groups[id]?.state.members.map(\.id) == [alex.id] })
+        // The only admin keeps the group until it is handed over or deleted.
+        alex.account.leaveAllGroups()
+        #expect(alex.account.state.groups[id] != nil)
     }
 
     @Test func reportsReachOnlyOtherAdmins() async throws {

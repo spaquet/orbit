@@ -134,6 +134,11 @@ extension Account {
         discard(id)
     }
 
+    /// Leaves every group that keeps an admin, before this profile is erased.
+    func leaveAllGroups() {
+        for group in groups where group.isActive && !isLastAdmin(group) { leave(group.id) }
+    }
+
     /// Publishes a final signed state, then erases the group here.
     func deleteGroup(_ id: GroupID) {
         change(id, .close)
