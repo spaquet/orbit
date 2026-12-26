@@ -17,7 +17,8 @@ struct MainView: View {
                 }
                 .onChange(of: account.localID) { router.reset() }
                 .onChange(of: openThread) { old, new in
-                    // Leaving a conversation clears its ephemeral messages. Folding does not leave it.
+                    // !!!: Workaround. End the visit when the selection changes, never in the chat's `onDisappear`. Folding or
+                    // resizing rebuilds the chat view, and a message being read would then vanish without the person leaving.
                     if let old { account.conversation(old).endVisit() }
                     if let new { account.lookUpThread(new) }
                 }

@@ -10,6 +10,7 @@ extension View {
             .fontWeight(.semibold)
     }
 
+    /// An action of lower priority beside or below the main one.
     func secondaryAction() -> some View {
         buttonStyle(.glass)
             .controlSize(.large)

@@ -31,6 +31,7 @@ struct MessagePrivacyView: View {
     }
 }
 
+/// Notification permission and an example of what an alert reveals.
 struct NotificationSettingsView: View {
     @Environment(OrbitModel.self) private var model
     @Environment(\.openURL) private var openURL
@@ -73,6 +74,7 @@ struct NotificationSettingsView: View {
     }
 }
 
+/// The state of Bluetooth, direct links and relaying.
 struct MeshStatusView: View {
     @Environment(OrbitModel.self) private var model
     @Environment(Account.self) private var account
@@ -102,6 +104,7 @@ struct MeshStatusView: View {
     }
 }
 
+/// People blocked by the selected profile.
 struct BlockedPeopleView: View {
     @Environment(Account.self) private var account
 

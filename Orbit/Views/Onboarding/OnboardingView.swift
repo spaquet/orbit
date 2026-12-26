@@ -184,6 +184,7 @@ struct OnboardingView: View {
 
     private func profile(showsPreview: Bool) -> some View {
         Form {
+            // !!!: Workaround. An empty section is how a `Form` shows a large title that scrolls with its fields.
             Section {} header: {
                 Text("Create your profile").font(.largeTitle.bold()).foregroundStyle(.primary).textCase(nil)
                     .accessibilityAddTraits(.isHeader)

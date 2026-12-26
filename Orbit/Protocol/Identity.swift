@@ -8,6 +8,7 @@ nonisolated struct ProfileID: FixedBytes {
 
     init(checked: Data) { bytes = checked }
 
+    /// Derives the ID from both public keys, so neither can be exchanged separately.
     init(noiseKey: Data, signingKey: Data) {
         var hash = SHA256()
         hash.update(data: Data("orbit-profile-v1".utf8))
@@ -29,12 +30,14 @@ nonisolated struct ProfileKeys: Sendable {
     let signing: Curve25519.Signing.PrivateKey
     let storage: SymmetricKey
 
+    /// Generates new random keys.
     init() {
         agreement = .init()
         signing = .init()
         storage = SymmetricKey(size: .bits256)
     }
 
+    /// Restores keys read from the Keychain.
     init(serialized: Data) throws {
         var reader = ByteReader(serialized)
         agreement = try .init(rawRepresentation: reader.raw(32))
@@ -63,6 +66,7 @@ nonisolated struct ProfileCard: Codable, Hashable, Identifiable, Sendable {
     var allowsMeetingDetails = true
     var allowsSaving = true
 
+    /// Creates a card and derives its ID from the keys.
     init(noiseKey: Data, signingKey: Data, name: String) {
         id = ProfileID(noiseKey: noiseKey, signingKey: signingKey)
         self.noiseKey = noiseKey

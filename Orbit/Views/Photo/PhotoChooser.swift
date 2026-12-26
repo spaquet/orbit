@@ -56,6 +56,7 @@ private struct PhotoChooser: ViewModifier {
             .photosPicker(isPresented: $showsLibrary, selection: $item, matching: .images)
             .onChange(of: item) { _, item in
                 guard let item else { return }
+                // !!!: Workaround. Clear the selection, or choosing the same photo again changes nothing and opens no review.
                 self.item = nil
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self), let image = await PhotoProcessor.load(data) {

@@ -11,6 +11,7 @@ nonisolated struct GroupMember: Codable, Hashable, Identifiable, Sendable {
     let signingKey: Data
     let name: String
 
+    /// Creates a member and derives its ID. The name is cleaned and shortened.
     init(noiseKey: Data, signingKey: Data, name: String) {
         id = ProfileID(noiseKey: noiseKey, signingKey: signingKey)
         self.noiseKey = noiseKey
@@ -18,6 +19,7 @@ nonisolated struct GroupMember: Codable, Hashable, Identifiable, Sendable {
         self.name = TextRules.name(name, limit: Self.nameLimit)
     }
 
+    /// The public part of a profile that a group needs.
     init(_ card: ProfileCard) {
         self.init(noiseKey: card.noiseKey, signingKey: card.signingKey, name: card.name)
     }
@@ -136,12 +138,18 @@ nonisolated struct GroupState: Codable, Hashable, Sendable {
 
     private var signedBytes: Data { Data("orbit-group-v1".utf8) + unsigned }
 
+    /// Commits to the group key and signs every field.
+    ///
+    /// - Parameters:
+    ///   - key: The new group key. Only its hash becomes part of the state.
+    ///   - keys: Keys of the admin who made the change.
     mutating func sign(key: Data, by keys: ProfileKeys) throws {
         keyHash = Data(SHA256.hash(data: key))
         signer = ProfileID(noiseKey: keys.noiseKey, signingKey: keys.signingKey)
         signature = try keys.signing.signature(for: signedBytes)
     }
 
+    /// Whether a member's signature covers this state. Says nothing about their role.
     func isSigned(by member: GroupMember) -> Bool {
         member.id == signer && (try? Curve25519.Signing.PublicKey(rawRepresentation: member.signingKey))?
             .isValidSignature(signature, for: signedBytes) == true
@@ -153,12 +161,16 @@ nonisolated struct GroupState: Codable, Hashable, Sendable {
             && admins.contains { other.isSigned(by: $0) }
     }
 
+    /// Whether a received key is the one the signer committed to.
     func matches(key: Data) -> Bool {
         Data(SHA256.hash(data: key)) == keyHash
     }
 
+    /// Whether a profile administers this state.
     func isAdmin(_ id: ProfileID) -> Bool { admins.contains { $0.id == id } }
+    /// Whether a profile is on the member list. Always `false` for public groups, which have none.
     func isMember(_ id: ProfileID) -> Bool { members.contains { $0.id == id } }
+    /// Whether an admin banned a profile.
     func isBanned(_ id: ProfileID) -> Bool { bans.contains(id) }
 
     /// Whether a profile may read and post under this state.
@@ -205,10 +217,14 @@ nonisolated struct GroupText: Equatable {
         return Data(HMAC<SHA256>.authenticationCode(for: hour.data, using: subkey(key, "orbit-group-tag-v1")).prefix(8))
     }
 
+    /// Tags of this hour and both neighbors, because clocks differ and packets cross the hour.
     static func tags(key: Data, around date: Date = .now) -> [Data] {
         [0, -3_600, 3_600].map { tag(key: key, at: date + $0) }
     }
 
+    /// Signs and encrypts a text for everyone who holds the group key.
+    ///
+    /// - Returns: The visible tag followed by the encrypted content.
     func sealed(group: GroupState, key: Data, keys: ProfileKeys, now: Date = .now) throws -> Data {
         var body = ByteWriter()
         body.putRaw(group.id.bytes)
@@ -260,12 +276,16 @@ nonisolated struct Invitation: Hashable, Sendable {
     let admin: RoutingID
     let expires: Date
 
+    /// Creates an invitation that is valid for two minutes.
+    ///
+    /// - Parameter admin: The temporary address the invited person connects to.
     init(admin: RoutingID, now: Date = .now) {
         secret = .random(16)
         self.admin = admin
         expires = Date(timeIntervalSince1970: (now + Self.lifetime).timeIntervalSince1970.rounded(.down))
     }
 
+    /// Reads a scanned code. Returns `nil` for anything that isn't an Orbit invitation.
     init?(code: String) {
         guard code.hasPrefix(Self.prefix), let data = Data(base64Encoded: String(code.dropFirst(Self.prefix.count))) else { return nil }
         var reader = ByteReader(data)
@@ -284,12 +304,14 @@ nonisolated struct Invitation: Hashable, Sendable {
         return Self.prefix + writer.data.base64EncodedString()
     }
 
+    /// Whether the invitation can still be used. Rejects dates further ahead than any real invitation.
     func isValid(now: Date = .now) -> Bool {
         expires > now && expires.timeIntervalSince(now) <= Self.lifetime + Packet.clockTolerance
     }
 }
 
 nonisolated extension ByteWriter {
+    /// Writes a 1-byte count followed by each item.
     mutating func putList<T>(_ items: [T], _ encode: (inout ByteWriter, T) -> Void) {
         put(UInt8(items.count))
         for item in items { encode(&self, item) }
@@ -297,6 +319,11 @@ nonisolated extension ByteWriter {
 }
 
 nonisolated extension ByteReader {
+    /// Reads a list with a 1-byte count.
+    ///
+    /// - Parameters:
+    ///   - max: The largest count to accept.
+    ///   - decode: Reads one item.
     mutating func list<T>(max: Int, _ decode: (inout ByteReader) throws -> T) throws -> [T] {
         let count = Int(try byte())
         guard count <= max else { throw WireError.tooLarge }

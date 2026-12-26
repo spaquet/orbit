@@ -6,6 +6,7 @@ extension Account {
         image(live[id]?.card.photo ?? state.people[id]?.card.photo)
     }
 
+    /// A name to show for someone, even when their card is unknown.
     func name(of id: ProfileID) -> String {
         card(id)?.name ?? String(localized: "Someone nearby")
     }

@@ -7,10 +7,12 @@ nonisolated enum StandardImage {
     static let maxBytes = 24_576
     static let partSize = 4_096
 
+    /// The SHA-256 hash that identifies an image.
     static func hash(_ data: Data) -> Data {
         Data(SHA256.hash(data: data))
     }
 
+    /// Whether a received image is safe to decode: the right size, content and format.
     static func isValid(_ data: Data, hash expected: Data) -> Bool {
         data.count <= maxBytes && hash(data) == expected && isBaseline(data)
     }

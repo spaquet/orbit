@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// A group in a list.
 struct GroupRow: View {
     let summary: GroupSummary
     var detail: LocalizedStringKey?

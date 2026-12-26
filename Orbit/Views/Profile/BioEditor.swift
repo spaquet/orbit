@@ -4,6 +4,7 @@ import SwiftUI
 struct BioEditor: View {
     @Binding var bio: String
 
+    /// The last text within the byte limit, restored when an edit goes over it.
     @State private var text = AttributedString()
     @State private var accepted = AttributedString()
     @State private var selection = AttributedTextSelection()
@@ -111,6 +112,7 @@ struct BioEditor: View {
     private func markup(_ text: AttributedString) -> String {
         BioMarkup.markup(text.runs.map { run in
             let font = (run.font ?? .body).resolve(in: fonts)
+            // !!!: Workaround. A pasted image or Genmoji leaves an invisible placeholder character behind. Remove it.
             let content = String(text[run.range].characters).replacing("\u{FFFC}", with: "")
             return BioMarkup.Run(text: content, bold: font.isBold, italic: font.isItalic)
         })

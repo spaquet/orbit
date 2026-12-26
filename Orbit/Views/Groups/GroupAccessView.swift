@@ -58,6 +58,7 @@ struct GroupAccessView: View {
     }
 }
 
+/// People asking to join, with a decision for each.
 struct ApplicantRows: View {
     let applicant: GroupApplicant
     let group: GroupID

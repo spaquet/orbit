@@ -25,10 +25,12 @@ nonisolated enum TextRules {
         String(String.UnicodeScalarView(text.unicodeScalars.filter { !isDisguise($0) }))
     }
 
+    /// A cleaned name within a byte limit.
     static func name(_ text: String, limit: Int = name) -> String {
         limited(cleaned(text), to: limit)
     }
 
+    /// Whether a name has visible content and no disguising characters.
     static func isValidName(_ text: String) -> Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && cleaned(text) == text
     }
@@ -42,6 +44,7 @@ nonisolated enum TextRules {
             || scalars.dropFirst().contains { $0.properties.isEmojiModifier }
     }
 
+    /// Control characters and marks that change the text direction, which can make text look like something else.
     static func isDisguise(_ scalar: Unicode.Scalar) -> Bool {
         scalar.properties.generalCategory == .control
             || (0x202A...0x202E).contains(scalar.value)

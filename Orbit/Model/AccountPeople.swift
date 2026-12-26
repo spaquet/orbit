@@ -19,15 +19,18 @@ extension Account {
         state.people.values.filter(\.isSaved).sorted { $0.card.name.localizedStandardCompare($1.card.name) == .orderedAscending }
     }
 
+    /// People with an open or ended connection, most recent message first.
     var chats: [Person] {
         state.people.values.filter { $0.connection != .none }
             .sorted { lastActivity($0.thread) > lastActivity($1.thread) }
     }
 
+    /// Arrival time of a thread's newest message.
     func lastActivity(_ thread: UUID) -> Date {
         conversation(thread).messages.last?.arrivedAt ?? .distantPast
     }
 
+    /// What this profile stores about someone.
     func person(_ id: ProfileID) -> Person? { state.people[id] }
 
     /// The most current public card known for someone.
@@ -36,6 +39,7 @@ extension Account {
             ?? state.emoji.first { $0.card.id == id }?.card
     }
 
+    /// Whether this profile blocked someone. Other local profiles are unaffected.
     func isBlocked(_ id: ProfileID) -> Bool { state.blocked.contains { $0.id == id } }
 
     // MARK: Saving
@@ -46,6 +50,7 @@ extension Account {
         return peer.card.allowsSaving && profile.card.allowsSaving
     }
 
+    /// Saves someone in reach. Returns `false` when either profile doesn't allow it.
     @discardableResult
     func saveDirectly(_ id: ProfileID) -> Bool {
         guard canSaveDirectly(id), let peer = live[id] else { return false }
@@ -86,6 +91,7 @@ extension Account {
         save()
     }
 
+    /// Sets where a meeting took place. An empty text removes the place.
     func setPlace(_ place: String, meeting: UUID, of id: ProfileID) {
         guard let index = state.people[id]?.meetings.firstIndex(where: { $0.id == meeting }) else { return }
         let place = TextRules.name(place.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -93,11 +99,15 @@ extension Account {
         save()
     }
 
+    /// Asks a connected person to save each other's profiles.
+    ///
+    /// - Returns: Whether their phone received the request. The answer arrives later.
     func requestSave(_ id: ProfileID) async -> Bool {
         guard state.people[id]?.isConnected == true, live[id] != nil else { return false }
         return await request(.save, .saveRequest, to: id)
     }
 
+    /// Handles a request to save each other's profiles. Returns whether to acknowledge it.
     func receiveSaveRequest(_ id: MessageID, from peer: MeshPeer) -> Bool {
         guard state.people[peer.id]?.isConnected == true else {
             mesh.post(.connectionEnded, to: peer.id)
@@ -108,6 +118,7 @@ extension Account {
         return true
     }
 
+    /// Handles the answer to this profile's save request. Unexpected answers are ignored.
     func receiveSaveResponse(_ accepted: Bool, from peer: MeshPeer) -> Bool {
         guard outgoing[peer.id] == .save, state.people[peer.id]?.isConnected == true else { return false }
         outgoing[peer.id] = nil
@@ -119,6 +130,9 @@ extension Account {
 
     // MARK: Connections
 
+    /// Asks someone in reach to connect.
+    ///
+    /// - Returns: Whether their phone received the request. The answer arrives later.
     func requestConnection(_ id: ProfileID) async -> Bool {
         guard live[id] != nil, state.people[id]?.isConnected != true else { return false }
         return await request(.connect, .connectionRequest, to: id)
@@ -131,6 +145,7 @@ extension Account {
         return delivered
     }
 
+    /// Handles a connection request. Returns whether to acknowledge it.
     func receiveConnectionRequest(_ id: MessageID, from peer: MeshPeer) -> Bool {
         if state.people[peer.id]?.isConnected == true || outgoing[peer.id] == .connect {
             // Already agreed, or both people asked at the same time.
@@ -143,6 +158,7 @@ extension Account {
         return true
     }
 
+    /// Handles the answer to this profile's connection request. Unexpected answers never create a connection.
     func receiveConnectionResponse(_ accepted: Bool, from peer: MeshPeer) -> Bool {
         guard outgoing[peer.id] == .connect else { return state.people[peer.id]?.isConnected == true }
         outgoing[peer.id] = nil
@@ -152,6 +168,7 @@ extension Account {
         return true
     }
 
+    /// Makes the chat read-only after the other person ended the connection.
     func receiveConnectionEnded(from peer: MeshPeer) -> Bool {
         if state.people[peer.id]?.isConnected == true { closeConnection(peer.id) }
         return true
@@ -269,6 +286,7 @@ extension Account {
         onResolved?(nil)
     }
 
+    /// Lifts a block. Contact, chat and connection don't come back.
     func unblock(_ id: ProfileID) {
         state.blocked.removeAll { $0.id == id }
         save()
@@ -276,11 +294,13 @@ extension Account {
 
     // MARK: Emoji
 
+    /// Sends one private emoji without creating a chat. Returns whether it was delivered.
     func sendEmoji(_ emoji: String, to id: ProfileID) async -> Bool {
         guard TextRules.isSingleEmoji(emoji), live[id] != nil else { return false }
         return await mesh.deliver(.emoji(emoji), to: id)
     }
 
+    /// Adds a received emoji to Activity. Returns whether to acknowledge it.
     func receiveEmoji(_ emoji: String, id: MessageID, from peer: MeshPeer) -> Bool {
         guard allowStranger(peer.id) else { return false }
         guard isNew(id) else { return true }
@@ -294,6 +314,7 @@ extension Account {
 
     // MARK: Text
 
+    /// Sends a text to a connected person and shows it at once as being sent.
     func sendText(_ text: String, ephemeral: Bool, to id: ProfileID) {
         guard let person = state.people[id], person.isConnected, !text.isEmpty, text.utf8.count <= TextRules.message else { return }
         let content = TextContent(text: text, sentAt: .now, isEphemeral: ephemeral)
@@ -318,8 +339,10 @@ extension Account {
         }
     }
 
+    /// Handles a direct text. Strangers get no chat access. Returns whether to acknowledge it.
     func receiveText(_ content: TextContent, id: MessageID, from peer: MeshPeer) -> Bool {
-        // A text answers a pending request when the acceptance itself was lost.
+        // !!!: Workaround. The acceptance can be lost while this first text arrives. A text proves that the other person
+        // accepted, so treat it as the answer. Without this, one phone is connected and the other is not.
         if state.people[peer.id]?.isConnected != true, outgoing[peer.id] == .connect { connect(peer) }
         guard let person = state.people[peer.id], person.isConnected else {
             mesh.post(.connectionEnded, to: peer.id)
@@ -343,10 +366,12 @@ extension Account {
         mesh.lookUp(noiseKey: person.card.noiseKey)
     }
 
+    /// Looks for the person of a thread. Does nothing for a group.
     func lookUpThread(_ thread: UUID) {
         if let person = state.people.values.first(where: { $0.thread == thread }) { lookUp(person.id) }
     }
 
+    /// Reports an event that deserves an alert. The model decides whether to show it.
     func notify(_ alert: Alert) {
         onAlert?(alert)
     }

@@ -13,27 +13,34 @@ nonisolated struct LocalProfile: Codable, Identifiable, Hashable, Sendable {
 nonisolated struct ProfileStore {
     let root: URL
 
+    /// The store in the app's private Application Support folder.
     static func standard() -> ProfileStore {
         ProfileStore(root: .applicationSupportDirectory.appending(path: "Profiles", directoryHint: .isDirectory))
     }
 
+    /// Identifiers of every profile folder, whether or not its keys can be read now.
     func ids() -> [UUID] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
         return names.compactMap(UUID.init(uuidString:))
     }
 
+    /// Stores new keys and prepares an empty vault.
     func create(_ keys: ProfileKeys) throws -> (id: UUID, vault: Vault) {
         let id = UUID()
         try Keychain.save(keys.serialized, account: id.uuidString)
         return (id, try vault(id, keys))
     }
 
+    /// Opens an existing profile.
+    ///
+    /// - Returns: `nil` when its keys no longer exist.
     func open(_ id: UUID) throws -> (keys: ProfileKeys, vault: Vault)? {
         guard let data = try Keychain.load(account: id.uuidString) else { return nil }
         let keys = try ProfileKeys(serialized: data)
         return (keys, try vault(id, keys))
     }
 
+    /// Deletes the keys first, so an interruption leaves only unreadable files.
     func erase(_ id: UUID) {
         Keychain.remove(account: id.uuidString)
         try? FileManager.default.removeItem(at: directory(id))

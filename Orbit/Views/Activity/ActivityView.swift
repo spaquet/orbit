@@ -144,6 +144,7 @@ struct ActivityView: View {
     }
 }
 
+/// A person and what they did.
 struct InteractionRow: View {
     let id: ProfileID
     let title: String
@@ -167,6 +168,7 @@ struct InteractionRow: View {
     }
 }
 
+/// Accept and decline, side by side. The closure receives `true` for accept.
 struct DecisionButtons: View {
     let accept: LocalizedStringKey
     var decline: LocalizedStringKey = "Decline"

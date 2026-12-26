@@ -5,6 +5,7 @@ import Observation
 /// Bluetooth Low Energy links in both roles. Knows nothing about profiles or messages.
 @Observable
 final class BluetoothRadio: NSObject, LinkLayer {
+    /// Whether Bluetooth can be used, and why not.
     enum Status {
         case notAsked, starting, on, off, denied, unsupported
     }
@@ -52,12 +53,20 @@ final class BluetoothRadio: NSObject, LinkLayer {
     @ObservationIgnored private var peripheral: CBPeripheralManager?
     @ObservationIgnored private var outbox: CBMutableCharacteristic?
     @ObservationIgnored private var isRunning = false
-    /// True until a window appears, because iOS can relaunch Orbit in the background.
+    /// True until a window appears.
+    ///
+    /// - Important: Workaround. Keep the initial value. iOS can relaunch Orbit in the background for a Bluetooth event
+    ///   without ever showing a window, and foreground scan timers would then stop as soon as the app is suspended.
     @ObservationIgnored private var isInBackground = true
-    /// Connections iOS kept from before a relaunch. Their sessions are gone, so they are closed.
+    /// Connections iOS kept from before a relaunch.
+    ///
+    /// - Important: Workaround. These must be closed. Their encryption sessions ended with the old process, while the
+    ///   neighbor still considers the link usable. Closing it makes both phones connect and authenticate again.
     @ObservationIgnored private var restored: [CBPeripheral] = []
     @ObservationIgnored private var links: [LinkID: Link] = [:]
-    /// Connecting and connected neighbors. Core Bluetooth needs a strong reference.
+    /// Connecting and connected neighbors.
+    ///
+    /// - Important: Core Bluetooth doesn't retain a peripheral. Without this reference, connection attempts end silently.
     @ObservationIgnored private var peripherals: [UUID: CBPeripheral] = [:]
     @ObservationIgnored private var backoffs: [UUID: Backoff] = [:]
     @ObservationIgnored private var scanTask: Task<Void, Never>?
@@ -74,6 +83,9 @@ final class BluetoothRadio: NSObject, LinkLayer {
     }
 
     /// Creates the managers, which shows the system prompt the first time.
+    ///
+    /// - Important: The restore identifiers let iOS relaunch Orbit after ending it in the background. Core Bluetooth raises an
+    ///   exception if an identifier is set and the delegate lacks the matching `willRestoreState` method, so remove neither alone.
     func activate() {
         guard central == nil else { return }
         central = CBCentralManager(delegate: self, queue: .main, options: [
@@ -84,6 +96,7 @@ final class BluetoothRadio: NSObject, LinkLayer {
         ])
     }
 
+    /// Starts scanning, advertising and accepting links.
     func start() {
         guard !isRunning else { return }
         isRunning = true
@@ -93,6 +106,7 @@ final class BluetoothRadio: NSObject, LinkLayer {
         scheduleScan()
     }
 
+    /// Ends every link and all radio activity. Backoffs are forgotten.
     func stop() {
         isRunning = false
         scanTask?.cancel()
@@ -103,7 +117,8 @@ final class BluetoothRadio: NSObject, LinkLayer {
         }
         if peripheral?.state == .poweredOn {
             peripheral?.stopAdvertising()
-            // Centrals see the service disappear and disconnect.
+            // !!!: Workaround. A peripheral has no call to disconnect a central. Removing the service makes centrals give up
+            // the link themselves. Without this, a phone that stopped sharing would stay connected.
             peripheral?.removeAllServices()
         }
         outbox = nil
@@ -112,6 +127,7 @@ final class BluetoothRadio: NSObject, LinkLayer {
         dropAllLinks()
     }
 
+    /// Queues a packet and sends as much as Core Bluetooth accepts now. The rest follows when it reports free space.
     func send(_ packet: Data, on id: LinkID) {
         guard let link = links[id] else { return }
         let segments = LinkSegmenter.split(packet, limit: link.limit)
@@ -121,9 +137,12 @@ final class BluetoothRadio: NSObject, LinkLayer {
         flush(link)
     }
 
+    /// Closes a second link to a neighbor that is already connected the other way round.
     func close(_ id: LinkID) {
         // A peripheral cannot disconnect a central, so only outgoing links close here.
         guard case .outgoing(let neighbor, _) = links[id]?.endpoint else { return }
+        // !!!: Workaround. Keep the long wait. The neighbor continues to advertise, so a normal backoff would open and close
+        // the same duplicate link every minute. `remove(_:)` ends the wait early when the remaining link is lost.
         backoffs[neighbor.identifier] = Backoff(until: .now + 900, isDuplicate: true)
         central?.cancelPeripheralConnection(neighbor)
     }
@@ -134,6 +153,7 @@ final class BluetoothRadio: NSObject, LinkLayer {
         if isRunning, !isInBackground { scheduleScan() }
     }
 
+    /// Switches between Orbit's own scan schedule and the one iOS applies in the background.
     func setInBackground(_ value: Bool) {
         guard isInBackground != value else { return }
         isInBackground = value
@@ -154,7 +174,8 @@ final class BluetoothRadio: NSObject, LinkLayer {
         linkCount = links.count
         if links.isEmpty { isolatedSince = .now }
         if case .incoming = link.endpoint {
-            // The neighbor behind this link may be one whose second link was closed. Allow connecting to it again.
+            // !!!: Workaround. Core Bluetooth doesn't tell whether a central and a peripheral are the same phone, so it is unknown
+            // which closed duplicate belongs to this link. Allow connecting to all of them again.
             backoffs = backoffs.filter { !$0.value.isDuplicate }
             if isInBackground { rescan(after: 1) }
         }
@@ -232,7 +253,12 @@ final class BluetoothRadio: NSObject, LinkLayer {
         }
     }
 
-    /// A running scan reports each neighbor once. Starting over finds one that left or was put off.
+    /// Starts the background scan over.
+    ///
+    /// - Important: Workaround. In the background, iOS ignores the option to report duplicates, so a running scan announces each
+    ///   neighbor only once. Without a new scan, someone who left and came back would stay invisible until Orbit is opened.
+    ///
+    /// - Parameter delay: Seconds to wait first, so a backoff that is about to end has passed.
     private func rescan(after delay: Double) {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
@@ -307,7 +333,8 @@ extension BluetoothRadio: CBCentralManagerDelegate, CBPeripheralDelegate {
         peripherals[neighbor.identifier] = neighbor
         neighbor.delegate = self
         central.connect(neighbor)
-        // Core Bluetooth connection attempts never time out by themselves.
+        // !!!: Workaround. Core Bluetooth connection attempts never time out. Without this limit, neighbors that walked away
+        // would fill every outgoing slot.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(12))
             guard let self, peripherals[neighbor.identifier] === neighbor, link(to: neighbor) == nil else { return }
@@ -373,12 +400,16 @@ extension BluetoothRadio: CBCentralManagerDelegate, CBPeripheralDelegate {
 // MARK: - Peripheral role
 
 extension BluetoothRadio: CBPeripheralManagerDelegate {
-    /// The service is published again once Bluetooth is ready, so nothing needs to be kept.
+    /// Intentionally empty. The service is published again once Bluetooth is ready.
+    ///
+    /// - Important: Don't remove this method. Core Bluetooth raises an exception when a restore identifier is set without it.
     func peripheralManager(_ peripheral: CBPeripheralManager, willRestoreState state: [String: Any]) {}
 
     func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
         outbox = nil
         if peripheral.state == .poweredOn {
+            // !!!: Workaround. After a relaunch, iOS restores the service it had published. Adding it again without removing it
+            // first would offer the same service twice.
             peripheral.removeAllServices()
             publish()
         }

@@ -12,6 +12,7 @@ struct ProfileDraft: Equatable {
 
     var isValid: Bool { TextRules.isValidName(name) }
 
+    /// Copies the edits to a card with the same cleanup every receiver applies.
     func apply(to card: inout ProfileCard) {
         card.name = TextRules.name(name.trimmingCharacters(in: .whitespacesAndNewlines))
         card.bio = bio

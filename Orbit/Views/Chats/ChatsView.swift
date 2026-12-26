@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Direct and group conversations, with the selected one beside the list when there is room.
 struct ChatsView: View {
     @Environment(Account.self) private var account
     @Environment(Router.self) private var router
@@ -98,6 +99,7 @@ struct ChatPreview: View {
     }
 }
 
+/// Marks a conversation with unread messages.
 struct UnreadMark: View {
     var body: some View {
         Circle().fill(Color(.signal)).frame(width: 11, height: 11).accessibilityLabel("Unread")

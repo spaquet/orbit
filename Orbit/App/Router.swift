@@ -4,18 +4,22 @@ import SwiftUI
 /// Navigation of one window. It lives above the adaptive layout, so folding or resizing keeps every selection and draft.
 @Observable
 final class Router {
+    /// The four tabs of ``MainView``.
     enum Tab: Hashable {
         case people, chats, activity, profile
     }
 
+    /// A conversation that can be selected.
     enum Chat: Hashable {
         case person(ProfileID), group(GroupID)
     }
 
+    /// A settings page beside the list of profiles.
     enum Setting: Hashable {
         case notifications, privacy, mesh, blocked
     }
 
+    /// The sheet shown above every tab.
     enum Sheet: Hashable, Identifiable {
         case createProfile, editProfile, newConversation, newGroup, joinGroup, mesh
         var id: Self { self }
@@ -36,6 +40,9 @@ final class Router {
     var setting: Setting? { didSet { Self.follow(setting != nil, &settingColumn) } }
 
     /// The column shown when only one fits. Going back also clears the selection.
+    ///
+    /// - Important: Each selection and its column update each other in `didSet`. Keep the comparisons in both directions,
+    ///   because they are what ends the cycle.
     var peopleColumn = NavigationSplitViewColumn.sidebar { didSet { if peopleColumn == .sidebar, person != nil { person = nil } } }
     var chatColumn = NavigationSplitViewColumn.sidebar { didSet { if chatColumn == .sidebar, chat != nil { chat = nil } } }
     var activityColumn = NavigationSplitViewColumn.sidebar { didSet { if activityColumn == .sidebar, activity != nil { activity = nil } } }
@@ -54,6 +61,7 @@ final class Router {
         if column != target { column = target }
     }
 
+    /// Shows a conversation and closes any sheet above it.
     func open(_ chat: Chat) {
         sheet = nil
         self.chat = chat
@@ -68,6 +76,7 @@ final class Router {
         if chat == .person(id) { chat = nil }
     }
 
+    /// Leaves the view of a group that was left or deleted.
     func closeGroup(_ id: GroupID) {
         showsGroupAccess = false
         if chat == .group(id) { chat = nil }

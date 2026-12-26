@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Local profiles, sharing and settings.
 struct MyProfilesView: View {
     @Environment(OrbitModel.self) private var model
     @Environment(Account.self) private var account

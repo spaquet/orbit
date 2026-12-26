@@ -12,6 +12,7 @@ struct JoinGroupView: View {
     @State private var isOpening = false
     @Environment(\.openURL) private var openURL
 
+    /// A screen after the list of nearby groups.
     enum Step: Hashable {
         case review(NearbyGroup)
         case scan
@@ -179,6 +180,7 @@ private struct CodeScanner: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
+        // !!!: Workaround. Start here, not in `makeUIViewController`. Scanning needs a view that is already part of a window.
         if !scanner.isScanning { try? scanner.startScanning() }
     }
 
@@ -196,6 +198,8 @@ private struct CodeScanner: UIViewControllerRepresentable {
 
         func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
             for case .barcode(let code) in items {
+                // !!!: Workaround. The scanner can report the same code again before it stops, which would spend a
+                // single-use invitation twice.
                 guard !hasScanned, let text = code.payloadStringValue else { continue }
                 hasScanned = true
                 scanner.stopScanning()

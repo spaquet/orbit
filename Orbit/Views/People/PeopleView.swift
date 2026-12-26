@@ -1,6 +1,8 @@
 import SwiftUI
 
+/// People in reach and people met, with the selected profile beside the list when there is room.
 struct PeopleView: View {
+    /// Which people the list shows.
     enum Filter: CaseIterable {
         case nearMe, proximity, met
 

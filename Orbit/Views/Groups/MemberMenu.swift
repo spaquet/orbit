@@ -63,6 +63,7 @@ struct MemberMenu<Content: View>: View {
         Binding { action == value } set: { if !$0 { action = nil } }
     }
 
+    /// What a ban does and doesn't prevent, shown before confirming.
     static func banMessage(_ name: String, isPrivate: Bool) -> LocalizedStringKey {
         isPrivate
             ? "\(name) can’t post, request access or rejoin until an admin lifts the ban. They could return with a new profile."

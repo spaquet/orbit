@@ -18,12 +18,17 @@ protocol MeshDelegate: AnyObject {
     var meshCard: ProfileCard { get }
     /// Public keys of connected contacts, for recognizing a lookup from beyond two links.
     var meshLookupKeys: [Data] { get }
+    /// Whether the owner of a public key is blocked. Asked before this profile reveals anything.
     func meshIsBlocked(noiseKey: Data) -> Bool
+    /// A profile was authenticated, or its card changed.
     func meshPeerAppeared(_ peer: MeshPeer)
+    /// No route to a profile is left.
     func meshPeerDisappeared(_ id: ProfileID)
     /// Returns whether the message was valid and should be acknowledged.
     func meshReceived(_ message: PrivateMessage, id: MessageID, from peer: MeshPeer) -> Bool
+    /// An encrypted group text passed by. It may belong to a group this profile doesn't know.
     func meshReceivedGroupText(_ payload: Data)
+    /// Someone announced a group that can be joined. The notice isn't authenticated.
     func meshReceivedNotice(_ notice: GroupNotice, from source: RoutingID)
     /// An image this profile may give to an authenticated peer.
     func meshPhoto(_ hash: Data, for peer: MeshPeer) -> Data?
@@ -114,6 +119,9 @@ final class Mesh {
         }
     }
 
+    /// Creates an idle mesh. Call ``run(as:delegate:)`` to take part.
+    ///
+    /// - Parameter links: Bluetooth, or an in-memory replacement in tests.
     init(links: any LinkLayer) {
         self.links = links
         links.onEvent = { [weak self] in self?.handle($0) }
@@ -124,6 +132,10 @@ final class Mesh {
     var isSharing: Bool { keys != nil }
 
     /// Starts over with new temporary identifiers. Pass nil to relay without a profile.
+    ///
+    /// - Parameters:
+    ///   - keys: Keys of the shared profile. `nil` hides every profile.
+    ///   - delegate: The account of the shared profile. Held weakly.
     func run(as keys: ProfileKeys?, delegate: (any MeshDelegate)?) {
         let wasRunning = isRunning
         stop()
@@ -133,13 +145,15 @@ final class Mesh {
         routingSince = .now
         isRunning = true
         restart = Task { [links] in
-            // A random pause makes it harder to connect the old and new appearance.
+            // !!!: Workaround. iOS doesn't let an app change its Bluetooth address. A random pause makes it harder to
+            // connect the old and new appearance by timing. Don't remove it to make switching feel faster.
             if wasRunning { try? await Task.sleep(for: .milliseconds(Int.random(in: 500...2_500))) }
             guard !Task.isCancelled else { return }
             links.start()
         }
     }
 
+    /// Drops every link and forgets all sessions, routes and pending work, so nothing carries over to another profile.
     func stop() {
         isRunning = false
         restart?.cancel()
@@ -203,6 +217,9 @@ final class Mesh {
         }
     }
 
+    /// Removes expired state, repeats presence and renews old sessions and addresses.
+    ///
+    /// - Parameter now: The current time. Tests pass a later one.
     func maintain(now: Date = .now) {
         seen = seen.filter { now.timeIntervalSince($0.value) < 300 }
         handled = handled.filter { now.timeIntervalSince($0.value.date) < 600 }
@@ -222,6 +239,7 @@ final class Mesh {
     func rotateNow() {
         let next = RoutingID.random()
         for source in sessions.keys { _ = send(.nextRouting(next), id: .random(), to: source) }
+        // Packets addressed to the old ID can still be on their way.
         previousRouting = (routing, .now + 120)
         routing = next
         routingSince = .now
@@ -240,6 +258,7 @@ final class Mesh {
 
     private func receive(_ packet: Packet, on link: LinkID) {
         guard !isMine(packet.source) else { return }
+        // !!!: Workaround. Keep this line before `learnRoute`, which would make the link look known.
         if packet.kind == .presence, packet.hops == 1, routes[packet.source]?[link] == nil { startOver(with: packet.source) }
         // Every copy teaches a route, even one that was already processed.
         learnRoute(to: packet.source, hops: packet.hops, through: link)
@@ -370,14 +389,19 @@ final class Mesh {
               (cooldowns[source] ?? .distantPast) <= .now else { return }
         candidates[source] = hops
         if routing < source { return pumpHandshakes() }
-        // The other phone goes first. Step in if it does not.
+        // !!!: Workaround. Both phones hear each other at once. The lower ID goes first to avoid two crossing handshakes.
+        // The other steps in after two seconds, because its own presence may have been lost.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             self?.pumpHandshakes(including: source)
         }
     }
 
-    /// A new direct link makes an unfinished handshake over a lost route worthless.
+    /// Forgets an unfinished handshake when its phone returns on a new direct link.
+    ///
+    /// - Important: Workaround for a race. The handshake's messages may have been lost with the old link. Without this,
+    ///   both phones wait for its timeout and cooldown, and someone who comes back stays invisible for about 40 seconds.
+    ///   `returningNeighborRestartsAnInterruptedHandshake` covers it.
     private func startOver(with source: RoutingID) {
         handshakes[source] = nil
         // Longer cooldowns belong to blocked people and stay.
@@ -475,6 +499,7 @@ final class Mesh {
         for source in sessions.keys { sendCard(to: source) }
     }
 
+    /// Ends the session with someone who was just blocked and refuses new ones from the same address for a while.
     func forget(_ id: ProfileID) {
         guard let peer = peers.removeValue(forKey: id) else { return }
         sessions[peer.routing] = nil
@@ -499,6 +524,11 @@ final class Mesh {
     }
 
     /// Sends with bounded retries. True only after the recipient's authenticated acknowledgment.
+    ///
+    /// - Parameters:
+    ///   - message: The content to encrypt for the recipient.
+    ///   - id: Stays the same for every attempt, so the recipient handles the message once.
+    ///   - recipient: Someone reachable now. Nothing is kept for later.
     func deliver(_ message: PrivateMessage, id: MessageID = .random(), to recipient: ProfileID) async -> Bool {
         for timeout in [4, 6, 10] {
             guard let peer = peers[recipient], send(message, id: id, to: peer.routing) else { return false }
@@ -607,18 +637,24 @@ final class Mesh {
 
     // MARK: Groups
 
+    /// Floods an encrypted group text.
+    ///
+    /// - Returns: Whether at least one neighbor could carry it. This doesn't confirm that a member received it.
     @discardableResult
     func broadcastGroupText(_ payload: Data) -> Bool {
         guard isSharing else { return false }
         return broadcast(Packet(.groupMessage, from: routing, payload: payload))
     }
 
+    /// Announces a group that can be joined to everyone within reach.
     func broadcast(_ notice: GroupNotice) {
         guard isSharing else { return }
         broadcast(Packet(.groupNotice, from: routing, payload: notice.encoded))
     }
 
     /// Opens a session with a temporary address from a notice or invitation.
+    ///
+    /// - Returns: The authenticated profile, or `nil` when it can't be reached within 12 seconds.
     func connect(to source: RoutingID) async -> MeshPeer? {
         guard isSharing else { return nil }
         if let id = sessions[source]?.card?.id, let peer = peers[id] { return peer }
@@ -646,6 +682,9 @@ final class Mesh {
 
     // MARK: Images
 
+    /// Requests a profile or group image through an encrypted session.
+    ///
+    /// - Returns: The image, only if its hash and format are valid.
     func fetchPhoto(_ hash: Data, from id: ProfileID) async -> Data? {
         await fetch(hash) { index in
             guard let peer = peers[id] else { return false }
@@ -653,6 +692,9 @@ final class Mesh {
         }
     }
 
+    /// Requests the public image of an announced group, without revealing this profile.
+    ///
+    /// - Returns: The image, only if its hash and format are valid.
     func fetchNoticeImage(_ hash: Data, from source: RoutingID) async -> Data? {
         await fetch(hash) { index in
             broadcast(Packet(.groupImageRequest, from: routing, to: source, payload: hash + [index]))

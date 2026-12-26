@@ -51,7 +51,8 @@ struct ProfileEditor: View {
 
     private func form(showsPreview: Bool) -> some View {
         Form {
-            // The fields read the draft once, so wait until it is loaded.
+            // !!!: Workaround. The bio editor reads its text only when it appears. Showing it before `onAppear` loaded the
+            // draft would leave it empty, and saving would then erase the bio.
             if isNew || !original.name.isEmpty { ProfileFields(draft: $draft) }
             if showsPreview { PreviewSection(draft: draft) }
             if !isNew {

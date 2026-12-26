@@ -10,7 +10,8 @@ struct OrbitArt: View {
             let size = space.size
             let scale = min(1, size.width / 418)
             background(size)
-                // Overlays never change the size of the card, unlike the wide ellipse in a stack.
+                // !!!: Workaround. Keep overlays. The second ellipse is wider than the card, and in a `ZStack` it stretches the
+                // stack and moves every portrait away from its place.
                 .overlay { ellipse(size, width: 0.82, height: 0.47, angle: -22) }
                 .overlay { ellipse(size, width: 1.22, height: 0.68, angle: 24) }
                 .overlay {

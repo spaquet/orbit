@@ -21,6 +21,7 @@ nonisolated enum PhotoProcessor {
         return UIImage(cgImage: image)
     }
 
+    /// Applies the system's automatic color and light corrections.
     @concurrent
     static func enhance(_ image: UIImage) async -> UIImage? {
         guard let cgImage = image.cgImage else { return nil }
@@ -56,9 +57,13 @@ nonisolated enum PhotoProcessor {
     /// Draws fresh pixels and encodes the shared thumbnail format.
     ///
     /// `crop` is the visible square in image points.
+    ///
+    /// - Returns: A baseline JPEG within the size limit, or `nil` when no quality makes it fit.
     static func standardize(_ image: UIImage, crop: CGRect) -> Data? {
         let side = CGFloat(StandardImage.side)
         let format = UIGraphicsImageRendererFormat()
+        // !!!: Keep all three settings. The defaults follow the screen, including its scale and wide color, and would produce
+        // different dimensions and colors from the shared format.
         format.scale = 1
         format.opaque = true
         format.preferredRange = .standard
@@ -72,6 +77,7 @@ nonisolated enum PhotoProcessor {
         }
         for quality in stride(from: 0.8, through: 0.05, by: -0.075) {
             guard let encoded = result.jpegData(compressionQuality: quality) else { return nil }
+            // !!!: Privacy. New pixels carry no metadata from the original, but the encoder adds its own. Don't skip this step.
             let data = StandardImage.strippingMetadata(encoded)
             if data.count <= StandardImage.maxBytes { return StandardImage.isBaseline(data) ? data : nil }
         }

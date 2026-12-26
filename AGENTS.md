@@ -14,6 +14,13 @@ Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavio
 - Keep first launch to three screens at most. Explain and request Bluetooth and notification permissions independently during setup. Support denial and preserve progress through posture changes.
 - Follow the system appearance and verify both light and dark themes.
 
+## Code documentation
+
+- Update the requirements, protocol, design guide or README in the same commit when a change affects what they describe.
+- Document types and functions with Xcode documentation comments (`///`). Start with a one-sentence summary. Add `- Parameters:`, `- Returns:` and `- Throws:` when the signature does not already explain them. Skip methods that only satisfy a system protocol unless they behave unexpectedly.
+- Mark every workaround, required ordering and security check that looks removable. Use `// !!!: Workaround.` inside a function, which Xcode lists in the jump bar, or `- Important:` in a documentation comment. State the cause and what breaks without it.
+- Never remove or simplify marked code without confirming that its cause is gone. Update or delete the comment together with the code.
+
 ## Profiles and privacy
 
 - Include a standardized Bluetooth-optimized photo without metadata, username, independent profile ID, meeting details flag, saving flag and formatted bio with emoji.

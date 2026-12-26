@@ -4,6 +4,7 @@ import UserNotifications
 /// Local alerts with generic text. Names, groups and content never reach the system.
 @Observable
 final class Notifier: NSObject {
+    /// The person's answer to the system prompt for notifications.
     enum Access {
         case notAsked, allowed, denied
     }
@@ -26,6 +27,7 @@ final class Notifier: NSObject {
         Task { await refresh() }
     }
 
+    /// Reads the current permission, which can change in Settings at any time.
     func refresh() async {
         access = switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
         case .notDetermined: .notAsked
@@ -34,11 +36,18 @@ final class Notifier: NSObject {
         }
     }
 
+    /// Shows the system prompt the first time and updates ``access``.
     func request() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         await refresh()
     }
 
+    /// Shows a generic local alert.
+    ///
+    /// - Parameters:
+    ///   - alert: What happened. Its text never names a person or a group.
+    ///   - profile: The local profile that received it. A tap is ignored once another profile is active.
+    ///   - badge: The number of pending items for the app icon.
     func post(_ alert: Alert, profile: UUID, badge: Int) {
         let (title, thread): (String, UUID?) = switch alert {
         case .interaction: (String(localized: "New interaction"), nil)
@@ -70,6 +79,7 @@ final class Notifier: NSObject {
         setBadge(badge)
     }
 
+    /// Removes every alert and the badge, such as when another profile becomes active.
     func clearAll() {
         announced = []
         opened = nil
@@ -78,11 +88,13 @@ final class Notifier: NSObject {
         setBadge(0)
     }
 
+    /// Updates the number on the app icon without showing an alert.
     func setBadge(_ count: Int) {
         UNUserNotificationCenter.current().setBadgeCount(count)
     }
 }
 
+/// The system can call these methods outside the main actor. They are `nonisolated` and move only the parsed target to it.
 extension Notifier: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,

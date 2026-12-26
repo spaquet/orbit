@@ -10,7 +10,7 @@ This is the shared contract for iPhone, iPad, Mac and Android. The [requirements
 - Advertise the service UUID only. Never include a device name, profile data or a routing ID. iOS allows apps to advertise only a name and service UUIDs, so Android must not depend on manufacturer or service data.
 - Android requests an MTU of 517 before sending data. iOS negotiates automatically, so read the actual write and notification limits for each link.
 - A mesh packet is at most 512 bytes. When a link carries less, split the packet into link segments and rejoin them at the next phone. Every write and notification, even a packet that fits in one, starts with one byte holding a last-segment flag (bit 7) and an index (bits 0–6). Other limits never depend on the MTU of a single link.
-- Keep at most 6 outgoing links†. If two phones connect in both directions, keep the link opened by the phone with the lower routing ID.
+- Keep at most 6 outgoing links†. If two phones connect in both directions, keep the link opened by the phone with the lower routing ID. The phone that closes its own link waits 15 minutes† before connecting to that neighbor again, or until the remaining link is lost.
 
 The service UUID reveals that a phone runs Orbit. This cannot be hidden while strangers can discover each other.
 
@@ -59,7 +59,7 @@ All integers are big-endian. The header is 34 bytes, leaving up to 478 bytes of 
 
 ## Discovery and private messages
 
-1. A shared profile broadcasts presence every 4 seconds while isolated and every 15–30 seconds once connected†.
+1. A shared profile sends presence on each new link and repeats it every 15–30 seconds while a neighbor is connected†. An isolated phone has no link to send it on and only advertises and scans.
 2. A phone that also shares a profile starts a Noise `XX` handshake with a new routing ID. The profile keys travel encrypted. Limit concurrent handshakes in crowded places and handshake direct neighbors first.
 3. Inside the session, each side sends its profile ID, public keys, username, bio, both flags and photo hash, with a signature over the handshake hash and the profile. The receiver checks that the X25519 key matches the session.
 4. A known profile ID is recognized as a saved contact. Any other profile is shown as new.
@@ -107,6 +107,7 @@ Include the packet counter as the Noise nonce and reject repeats with a sliding 
 - Every phone in the group drops messages from a profile on the ban list. Admins refuse its requests and invitations, and participants refuse to give it a public group’s key. This is not secrecy: a banned person can get a public group’s key with a new profile.
 - A report holds the group ID, reported profile ID and a reason code. Send it over private sessions to reachable admins other than the reported profile. Accept it only from a private group member or, in a public group, any profile that is not banned. Limit reports per sender.
 - The last admin leaves only after the new admin acknowledges the state that promotes them. Deleting a group sends a final signed state that closes it.
+- Before erasing a profile, send `25` to the reachable admins of its groups. Without one in reach, its name stays in the member list until an admin removes it.
 - Public groups use the same format, and the key is given to anyone who asks and is not banned. This encryption offers no confidentiality from people nearby.
 - A reachable admin broadcasts the group notice for a private group only while requests are enabled. Any reachable member can broadcast it for a public group. Stay silent when the same notice was heard recently.
 - Notices carry the image hash, never the image. A phone requests the image from the notice’s source only when the group is shown on screen and the hash is not already held. Limit requests per source.
@@ -172,6 +173,13 @@ Both use the same format.
 - Use CryptoKit for the primitives on Apple platforms. On Android, use an established library such as Bouncy Castle or Tink. Never write custom primitives.
 - Check both Noise implementations against published test vectors. Keep a shared file of Orbit packets, valid and malformed, that both apps must parse identically.
 - Build and test the packet format and encryption first, without Bluetooth. Add the radio after that.
+
+### Background behavior on iOS
+
+- Orbit declares both Bluetooth background modes and sets restore identifiers, so iOS can relaunch it for a Bluetooth event after ending it to free memory. iOS does not relaunch an app the person closed from the app switcher.
+- After a relaunch, close every connection iOS restored. Its session ended with the old process, so both phones connect and handshake again.
+- In the background, iOS reports each neighbor once per scan. Start the scan over after a link is lost or a backoff ends, or a returning neighbor stays unnoticed.
+- iOS decides when background scans run. Delays and missed neighbors are expected and still need measuring on devices.
 
 Verify these on physical devices before fixing the format:
 

@@ -11,6 +11,7 @@ nonisolated struct TextContent: Equatable, Sendable {
     static let standardLifetime: TimeInterval = 90 * 86_400
     static let ephemeralLifetime: TimeInterval = 86_400
 
+    /// How long a message may be kept, counted from the time it was sent.
     static func lifetime(ephemeral: Bool) -> TimeInterval {
         ephemeral ? ephemeralLifetime : standardLifetime
     }
@@ -24,6 +25,7 @@ nonisolated struct TextContent: Equatable, Sendable {
         writer.putField(content)
     }
 
+    /// Creates a text. The time is rounded to seconds, as it is on the wire.
     init(text: String, sentAt: Date, isEphemeral: Bool) {
         self.text = text
         self.sentAt = Date(timeIntervalSince1970: sentAt.timeIntervalSince1970.rounded(.down))
@@ -51,7 +53,8 @@ nonisolated struct TextContent: Equatable, Sendable {
     private static func packets(_ count: Int) -> Int { (count + 120) / Fragment.pieceSize }
 
     private static func compress(_ data: Data) -> Data? {
-        // COMPRESSION_ZLIB is raw DEFLATE, RFC 1951.
+        // !!!: Apple's `.zlib` produces raw DEFLATE, RFC 1951, without the zlib header its name suggests. Other platforms
+        // must use raw DEFLATE too.
         try? (data as NSData).compressed(using: .zlib) as Data
     }
 
@@ -63,7 +66,8 @@ nonisolated struct TextContent: Equatable, Sendable {
             offset += chunk.count
             return Data(chunk)
         }
-        // Reading in small steps bounds the memory a hostile message can use.
+        // !!!: Security check. Read in small steps and stop at the limit. A few hundred hostile bytes can expand to many
+        // megabytes, so don't replace this with a single call that decompresses everything.
         while let chunk = try filter.readData(ofLength: 1_024), !chunk.isEmpty {
             result += chunk
             guard result.count <= TextRules.message else { throw WireError.tooLarge }
@@ -72,6 +76,7 @@ nonisolated struct TextContent: Equatable, Sendable {
     }
 }
 
+/// One piece of a photo or group image, requested and repeated separately.
 nonisolated struct ImagePart: Equatable, Sendable {
     let hash: Data
     let index: UInt8
@@ -110,6 +115,7 @@ nonisolated struct ImagePart: Equatable, Sendable {
     }
 }
 
+/// Why someone reports a participant. The values are part of the protocol.
 nonisolated enum ReportReason: UInt8, Codable, CaseIterable, Sendable {
     case spam = 1, harassment, inappropriate, other
 }
@@ -231,6 +237,9 @@ nonisolated enum PrivateMessage: Equatable {
         return writer.data
     }
 
+    /// Reads a decrypted message and ignores its padding.
+    ///
+    /// - Throws: ``WireError`` for unknown types, wrong lengths or extra bytes.
     static func decode(_ data: Data) throws -> (id: MessageID, message: PrivateMessage) {
         var outer = ByteReader(data)
         let code = try outer.byte()
@@ -280,6 +289,7 @@ nonisolated enum PrivateMessage: Equatable {
 }
 
 nonisolated extension ByteWriter {
+    /// Writes a profile card in the order its signature covers.
     mutating func putCard(_ card: ProfileCard) {
         putRaw(card.id.bytes)
         putRaw(card.noiseKey)
@@ -292,6 +302,7 @@ nonisolated extension ByteWriter {
 }
 
 nonisolated extension ByteReader {
+    /// Reads a profile card and checks that its ID belongs to its keys.
     mutating func card() throws -> ProfileCard {
         let id = try id(ProfileID.self)
         let noiseKey = try raw(32)
@@ -317,10 +328,16 @@ nonisolated extension ByteReader {
 }
 
 nonisolated extension ProfileCard {
+    /// Signs this card for one session.
+    ///
+    /// - Parameters:
+    ///   - session: The handshake hash. It prevents someone from presenting this card as their own elsewhere.
+    ///   - key: The profile's signing key.
     func signature(session: Data, key: Curve25519.Signing.PrivateKey) throws -> Data {
         try key.signature(for: signedBytes(session: session))
     }
 
+    /// Whether the card's owner signed it for this session.
     func isSigned(_ signature: Data, session: Data) -> Bool {
         (try? Curve25519.Signing.PublicKey(rawRepresentation: signingKey))?
             .isValidSignature(signature, for: signedBytes(session: session)) ?? false

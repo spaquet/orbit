@@ -46,6 +46,7 @@ final class Account {
     @ObservationIgnored private var lastPurge = Date.distantPast
     @ObservationIgnored var announcedTags: [Data: GroupID] = [:]
 
+    /// Loads a profile's stored state and removes what expired.
     init(profile: LocalProfile, keys: ProfileKeys, vault: Vault, mesh: Mesh) {
         localID = profile.id
         self.profile = profile
@@ -59,12 +60,14 @@ final class Account {
     var id: ProfileID { profile.card.id }
     var me: GroupMember { GroupMember(profile.card) }
 
+    /// Writes everything except messages and images. Call it after each change to ``state``.
     func save() {
         try? vault.save(state, as: "state")
     }
 
     // MARK: Conversations
 
+    /// The messages of a thread, loaded on first use.
     func conversation(_ thread: UUID) -> Conversation {
         if let conversation = conversations[thread] { return conversation }
         let conversation = Conversation(id: thread, vault: vault)
@@ -72,6 +75,7 @@ final class Account {
         return conversation
     }
 
+    /// Erases a thread's messages, unread mark and alert.
     func deleteConversation(_ thread: UUID) {
         conversations[thread]?.endVisit()
         conversations[thread] = nil
@@ -80,6 +84,7 @@ final class Account {
         onResolved?(thread)
     }
 
+    /// Clears every ephemeral message that was being read, such as when Orbit leaves the foreground.
     func endVisits() {
         for conversation in conversations.values { conversation.endVisit() }
         visibleThread = nil
@@ -98,6 +103,7 @@ final class Account {
         }
     }
 
+    /// Clears the unread mark of a conversation. This doesn't consume its ephemeral messages.
     func markRead(_ thread: UUID) {
         guard state.unread.contains(thread) else { return }
         state.unread.remove(thread)
@@ -105,6 +111,7 @@ final class Account {
         onResolved?(thread)
     }
 
+    /// Clears the new mark of Activity. Open decisions stay.
     func activitySeen() {
         guard state.hasNewActivity else { return }
         state.hasNewActivity = false
@@ -147,6 +154,7 @@ final class Account {
         return true
     }
 
+    /// Limits unsolicited requests, emoji and reports, for each person and in total.
     func allowStranger(_ id: ProfileID) -> Bool {
         if strangers.count > 300 { strangers = [:] }
         return strangers[id, default: RateLimit(burst: 5, perSecond: 1.0 / 60)].allow() && strangerTotal.allow()
@@ -164,6 +172,11 @@ final class Account {
     }
 
     /// Requests a missing image once, then keeps it in memory or on disk.
+    ///
+    /// - Parameters:
+    ///   - hash: The image to load. Does nothing for `nil` or an image already here.
+    ///   - keep: Whether to store it on disk, such as for a saved person.
+    ///   - fetch: Requests the image from a peer.
     func loadImage(_ hash: Data?, keep: Bool = false, fetch: @escaping (Data) async -> Data?) {
         guard let hash, image(hash) == nil, !fetching.contains(hash), fetching.count < 6 else {
             if keep, let hash { keepImage(hash) }
@@ -180,12 +193,16 @@ final class Account {
         }
     }
 
+    /// Moves an image from memory to encrypted storage.
     func keepImage(_ hash: Data) {
         guard let data = passingImages[hash], (try? vault.saveData(data, as: "image-" + hash.hex)) != nil else { return }
         storedImages[hash] = data
         passingImages[hash] = nil
     }
 
+    /// Stores an image chosen on this device.
+    ///
+    /// - Returns: Its hash, or `nil` without an image.
     func storeImage(_ data: Data?) throws -> Data? {
         guard let data else { return nil }
         let hash = StandardImage.hash(data)

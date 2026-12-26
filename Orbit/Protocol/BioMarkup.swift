@@ -4,12 +4,14 @@ import Foundation
 ///
 /// Each marker toggles its style, so any run boundary round-trips. Anything else is plain text.
 nonisolated enum BioMarkup {
+    /// Text with one combination of styles.
     struct Run: Equatable {
         var text: String
         var bold = false
         var italic = false
     }
 
+    /// Parses a stored bio. Never fails, because unknown syntax is plain text.
     static func runs(_ markup: String) -> [Run] {
         var runs: [Run] = []
         var current = Run(text: "")
@@ -41,6 +43,7 @@ nonisolated enum BioMarkup {
         return runs
     }
 
+    /// Encodes styled text. Parsing the result gives the same runs.
     static func markup(_ runs: [Run]) -> String {
         var result = ""
         var bold = false
@@ -56,6 +59,7 @@ nonisolated enum BioMarkup {
         return result
     }
 
+    /// A bio ready for display.
     static func attributed(_ markup: String) -> AttributedString {
         runs(markup).reduce(into: AttributedString()) { result, run in
             var part = AttributedString(run.text)
@@ -67,6 +71,7 @@ nonisolated enum BioMarkup {
         }
     }
 
+    /// A bio without any style.
     static func plain(_ markup: String) -> String {
         runs(markup).map(\.text).joined()
     }

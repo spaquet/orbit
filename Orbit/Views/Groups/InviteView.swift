@@ -21,7 +21,7 @@ struct InviteView: View {
                             code.interpolation(.none).resizable().scaledToFit()
                                 .padding(16)
                                 .frame(maxWidth: 260)
-                                // Codes scan reliably only as dark on light, also in the dark appearance.
+                                // !!!: Workaround. Keep white in the dark appearance too. Many scanners fail on light codes over dark.
                                 .background(.white, in: .rect(cornerRadius: 20))
                                 .accessibilityLabel("Invitation code")
                         } else {
@@ -43,6 +43,7 @@ struct InviteView: View {
         .task(id: hasJoined) {
             while !hasJoined, !Task.isCancelled {
                 code = account.makeInvitation(for: id).flatMap { Self.image($0.code) }
+                // Renews early, so the code on screen never expires while someone scans it.
                 try? await Task.sleep(for: .seconds(Invitation.lifetime - 5))
             }
         }

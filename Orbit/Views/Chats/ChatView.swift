@@ -24,6 +24,8 @@ struct ChatView<Extra: View, Replacement: View>: View {
     var body: some View {
         GeometryReader { space in
             // On a half-open device, messages stay above the fold and the composer moves below it.
+            // !!!: Workaround. Keep one `VStack` for every posture. Separate layouts would give the composer a new identity
+            // on each fold and lose keyboard focus, scroll position and the visit of an ephemeral message.
             let fold = space.horizontalFold
             VStack(spacing: 0) {
                 transcript.frame(height: fold?.minY)
@@ -88,6 +90,7 @@ struct ChatView<Extra: View, Replacement: View>: View {
             .padding(.bottom, 12)
         }
         .defaultScrollAnchor(.bottom)
+        // Both anchors are needed. The first opens at the latest message, this one keeps a short chat at the top.
         .defaultScrollAnchor(.top, for: .alignment)
         .scrollPosition($position)
         .scrollDismissesKeyboard(.interactively)
@@ -100,6 +103,9 @@ struct ChatView<Extra: View, Replacement: View>: View {
 
 extension GeometryProxy {
     /// The band to keep clear while a horizontal fold divides this view.
+    ///
+    /// `nil` when the device is flat, the fold is vertical, or it runs too close to an edge to leave two usable parts.
+    /// Always `nil` before iOS 27.1, which introduced the API.
     var horizontalFold: CGRect? {
         guard #available(iOS 27.1, *) else { return nil }
         return reservedRegions(kind: .division)

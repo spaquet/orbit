@@ -23,6 +23,7 @@ final class OrbitModel {
         static let sharing = "isSharing"
     }
 
+    /// Opens the stored profiles and resumes the mesh. Also runs when iOS relaunches Orbit in the background.
     init() {
         radio = BluetoothRadio()
         mesh = Mesh(links: radio)
@@ -36,7 +37,8 @@ final class OrbitModel {
         sortProfiles()
         let saved = UserDefaults.standard.string(forKey: Setting.selected).flatMap(UUID.init(uuidString:))
         let selected = profiles.first { $0.id == saved }
-        // Sharing continues only for the profile it was turned on for.
+        // Sharing continues only for the profile it was turned on for. If that profile can't be opened, stay hidden instead
+        // of exposing another one.
         isSharing = selected != nil && UserDefaults.standard.bool(forKey: Setting.sharing)
         load(selected ?? profiles.first)
         startMesh()
@@ -63,6 +65,7 @@ final class OrbitModel {
         notifier.setBadge(account.pendingCount)
     }
 
+    /// The photo of any local profile, including ones that aren't selected.
     func photo(of profile: LocalProfile) -> Data? {
         if profile.id == account?.localID { return account?.image(profile.card.photo) }
         guard let hash = profile.card.photo, let (_, vault) = try? store.open(profile.id) else { return nil }
@@ -70,6 +73,8 @@ final class OrbitModel {
     }
 
     /// Adds a profile and selects it. Sharing starts off unless the person asked for it.
+    ///
+    /// - Throws: A storage or Keychain error. Nothing of the new profile remains then.
     func createProfile(_ draft: ProfileDraft, sharing: Bool = false) throws {
         let keys = ProfileKeys()
         let (id, vault) = try store.create(keys)
@@ -98,6 +103,9 @@ final class OrbitModel {
         setSharing(sharing)
     }
 
+    /// Saves edits of the selected profile and sends the new card to people in a session.
+    ///
+    /// - Throws: A storage error. The profile then stays as it was.
     func updateProfile(_ draft: ProfileDraft) throws {
         guard let account else { return }
         var profile = account.profile
@@ -120,10 +128,12 @@ final class OrbitModel {
         defer { isDeleting = false }
         let id = account.localID
         if isVisible, !account.live.isEmpty {
-            // Give reachable admins a moment to learn that this member left.
+            // !!!: Workaround. Keep the pause. Stopping the mesh drops messages that are still being sent, and the keys are
+            // erased below. Without it, admins never learn that this member left.
             account.leaveAllGroups()
             try? await Task.sleep(for: .seconds(1))
         }
+        // Another profile may have been selected during the pause.
         guard self.account?.localID == id else { return }
         account.stopSharing()
         mesh.stop()
@@ -135,6 +145,7 @@ final class OrbitModel {
 
     // MARK: Sharing
 
+    /// Shows or hides the selected profile. The choice is remembered for the next launch.
     func setSharing(_ shares: Bool) {
         isSharing = shares && account != nil
         UserDefaults.standard.set(isSharing, forKey: Setting.sharing)
@@ -155,6 +166,7 @@ final class OrbitModel {
         radio.setInBackground(true)
     }
 
+    /// Resumes foreground scanning and removes what expired meanwhile.
     func enterForeground() {
         radio.setInBackground(false)
         account?.purge()

@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// The app. Owns the model and the shield that covers every window.
 @main
 struct OrbitApp: App {
     @State private var model: OrbitModel
@@ -28,6 +29,7 @@ struct OrbitApp: App {
     }
 }
 
+/// Chooses between setup, the main interface and an empty screen behind the lock.
 struct RootView: View {
     @Environment(OrbitModel.self) private var model
 

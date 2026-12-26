@@ -2,18 +2,22 @@ import Foundation
 
 /// Groups: creation, admission, state changes, reports and messages.
 extension Account {
+    /// Outcome of trying to join a group.
     enum JoinResult {
         case joined, requested, unavailable
     }
 
+    /// Every group in Chats, including ones this profile lost access to.
     var groups: [OrbitGroup] {
         state.groups.values.sorted { ($0.summary.name, $0.id.bytes.hex) < ($1.summary.name, $1.id.bytes.hex) }
     }
 
     var adminGroups: [OrbitGroup] { groups.filter { $0.isActive && $0.state.isAdmin(id) } }
 
+    /// Whether this profile currently administers a group.
     func isAdmin(_ group: OrbitGroup) -> Bool { group.isActive && group.state.isAdmin(id) }
 
+    /// Open reports an admin may see, without blocked people.
     func visibleReports(_ group: OrbitGroup) -> [GroupReport] {
         guard isAdmin(group) else { return [] }
         return group.reports.filter { !isBlocked($0.reported.id) && !isBlocked($0.reporter.id) }
@@ -23,6 +27,13 @@ extension Account {
 
     // MARK: Creation
 
+    /// Creates a group with this profile as its first admin.
+    ///
+    /// - Parameters:
+    ///   - summary: Access type, name and description. A private group has no description.
+    ///   - allowsRequests: Whether people nearby may ask to join. Applies to private groups only.
+    ///   - image: A standardized image, or `nil` for the default one.
+    /// - Throws: A storage or signing error.
     func createGroup(_ summary: GroupSummary, allowsRequests: Bool, image: Data?) throws -> GroupID {
         var summary = summary
         summary.image = try storeImage(image)
@@ -39,6 +50,8 @@ extension Account {
     // MARK: Admin changes
 
     /// Signs a new epoch with a fresh key and gives it to everyone reachable who may read it.
+    ///
+    /// - Returns: `false` when this profile isn't an admin or the change has no effect.
     @discardableResult
     func change(_ id: GroupID, _ change: GroupChange) -> Bool {
         guard var group = state.groups[id], isAdmin(group), var next = change.applied(to: group.state) else { return false }
@@ -72,6 +85,7 @@ extension Account {
         return true
     }
 
+    /// Changes the group's name, description and image. Returns `true` also when nothing differs.
     func edit(_ id: GroupID, name: String, about: String, image: Data?) throws -> Bool {
         guard var summary = state.groups[id]?.summary else { return false }
         summary.name = name
@@ -80,6 +94,7 @@ extension Account {
         return summary == state.groups[id]?.summary || change(id, .edit(summary))
     }
 
+    /// Bans a profile and resolves the reports about it. The ban never extends to other profiles of the same person.
     func ban(_ member: GroupMember, in id: GroupID) {
         let reports = state.groups[id]?.reports.filter { $0.reported.id == member.id } ?? []
         state.groups[id]?.bannedNames[member.id] = member.name
@@ -118,11 +133,13 @@ extension Account {
         if state.groups[id]?.state.isAdmin(member.id) != true { change(id, .promote(member)) }
         guard let group = state.groups[id], group.state.isAdmin(member.id),
               await mesh.deliver(.groupState(group.state, key: group.key), to: member.id) else { return false }
+        // The person may have closed the screen while the successor's phone was confirming.
         guard !Task.isCancelled else { return false }
         leave(id)
         return true
     }
 
+    /// Leaves a group and erases it from this device. The last admin hands over first with ``handOver(_:to:)``.
     func leave(_ id: GroupID) {
         guard let group = state.groups[id] else { return }
         if group.isActive {
@@ -162,6 +179,9 @@ extension Account {
         return !group.summary.isPrivate || (group.state.allowsRequests && group.state.isAdmin(id))
     }
 
+    /// Announces groups that can be joined, at most once a minute for each. Skips a group another phone just announced.
+    ///
+    /// - Parameter force: Announces immediately, such as for a new group.
     func announceGroups(force: Bool = false) {
         let now = Date.now
         nearbyGroups = nearbyGroups.filter { now.timeIntervalSince($0.value.heardAt) < 180 }
@@ -207,6 +227,7 @@ extension Account {
 
     // MARK: Joining
 
+    /// Joins a public group, or asks an admin of a private one for access.
     func join(_ group: NearbyGroup) async -> JoinResult {
         guard let peer = await mesh.connect(to: group.source) else { return .unavailable }
         state.awaitedAdmins[peer.id] = .now
@@ -214,6 +235,7 @@ extension Account {
         let before = Set(state.groups.keys)
         guard await mesh.deliver(.groupAccessRequest(tag: group.tag), to: peer.id) else { return .unavailable }
         guard !group.summary.isPrivate else { return .requested }
+        // The group state follows as a separate message. This wait is bounded to six seconds.
         for _ in 0..<20 where Set(state.groups.keys) == before { try? await Task.sleep(for: .milliseconds(300)) }
         return Set(state.groups.keys) == before ? .unavailable : .joined
     }
@@ -229,6 +251,7 @@ extension Account {
         return (admin, summary)
     }
 
+    /// Accepts an invitation while the admin is still next to this phone.
     func accept(_ invitation: Invitation, from admin: ProfileID) async -> JoinResult {
         guard invitation.isValid(), live[admin]?.hops == 1 else { return .unavailable }
         state.awaitedAdmins[admin] = .now
@@ -246,6 +269,7 @@ extension Account {
         return new
     }
 
+    /// Approves or declines a request for access.
     func answer(_ applicant: GroupApplicant, in id: GroupID, approve: Bool) {
         guard let group = state.groups[id], isAdmin(group) else { return }
         state.groups[id]?.applicants.removeAll { $0.id == applicant.id }
@@ -297,6 +321,9 @@ extension Account {
         }
     }
 
+    /// Handles group administration inside a session. Checks the sender's role for each kind of message.
+    ///
+    /// - Returns: Whether to acknowledge the message.
     func receiveGroupMessage(_ message: PrivateMessage, id: MessageID, from peer: MeshPeer) -> Bool {
         switch message {
         case .groupSync(let group, let epoch): return answerSync(group, epoch: epoch, from: peer)
@@ -386,12 +413,14 @@ extension Account {
         }
         guard new.matches(key: key) else { return false }
         let isConflict = new.epoch == group.state.epoch
-        // Two admins changed the group at once. Everyone keeps the state with the lower key.
+        // !!!: Two admins changed the group at once. Without a server, only a rule every phone applies alike prevents a
+        // permanent split: the state with the lower key wins. PROTOCOL.md defines it, so change it on every platform or not at all.
         if isConflict, !key.lexicographicallyPrecedes(group.key) {
             post(.groupState(group.state, key: group.key), to: peer.id)
             return true
         }
-        // The other admin did not know about this phone's last change, so apply it again.
+        // !!!: Workaround. The winning admin didn't know about this phone's last change, such as a ban. Without applying it
+        // again, that change would disappear silently.
         let isUnaware = isConflict || (new.epoch == group.state.epoch + 1 && new.parent != group.state.keyHash)
         let lost = isUnaware && group.state.signer == id ? group.lastChange : nil
         let old = group.state
@@ -450,7 +479,8 @@ extension Account {
     }
 
     private func receiveAccessRequest(_ tag: Data, from peer: MeshPeer) -> Bool {
-        // The offer can predate a key change, so tags this phone announced earlier also count.
+        // !!!: Workaround. Each change replaces the key and the tag, so someone may answer an offer that is seconds old.
+        // Without the earlier tags, their request would fail for no visible reason.
         let match = announcedTags[tag].flatMap { state.groups[$0] }
             ?? state.groups.values.first { $0.isActive && GroupText.tags(key: $0.key).contains(tag) }
         guard let group = match, isAnnounced(group), !group.state.isBanned(peer.id) else { return false }
@@ -483,6 +513,7 @@ extension Account {
 
     // MARK: Group chat
 
+    /// Sends a text to everyone in a group who is reachable now.
     func sendText(_ text: String, ephemeral: Bool, to id: GroupID) {
         guard let group = state.groups[id], group.isActive, !text.isEmpty, text.utf8.count <= TextRules.message else { return }
         let message = Message(
@@ -492,6 +523,7 @@ extension Account {
         transmit(message, to: group)
     }
 
+    /// Sends a failed message again, only when the person asks.
     func retry(_ message: Message, to id: GroupID) {
         guard let group = state.groups[id], group.isActive, message.delivery == .failed, !message.isExpired() else { return }
         transmit(message, to: group)
@@ -513,6 +545,8 @@ extension Account {
               isNew(text.id), !conversation(group.thread).contains(text.id) else { return }
         conversation(group.thread).add(Message(
             id: text.id, author: text.author, text: text.content.text, sentAt: text.content.sentAt, isEphemeral: text.content.isEphemeral))
+        // !!!: Workaround. Build the list before writing to `state`. Reading `state` while one of its elements is being changed
+        // is a Swift exclusivity violation and crashes at run time.
         let authors = group.authors.filter { $0.id != text.author.id } + [text.author]
         state.groups[group.id]?.authors = Array(authors.suffix(100))
         if visibleThread != group.thread {

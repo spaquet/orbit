@@ -9,6 +9,7 @@ final class Conversation: Identifiable {
     private var visit: [Message] = []
     @ObservationIgnored private let vault: Vault
 
+    /// Loads the stored messages and removes expired ones.
     init(id: UUID, vault: Vault) {
         self.id = id
         self.vault = vault
@@ -18,8 +19,10 @@ final class Conversation: Identifiable {
         purge()
     }
 
+    /// Name of the vault file that holds a conversation.
     static func file(_ id: UUID) -> String { "thread-\(id.uuidString)" }
 
+    /// Stored messages and those of this visit, oldest first. A message being read stays visible even if it expires meanwhile.
     var messages: [Message] {
         let now = Date.now
         return (stored + visit).filter { !$0.isExpired(now: now) || visit.contains($0) }.sorted { $0.arrivedAt < $1.arrivedAt }
@@ -27,10 +30,12 @@ final class Conversation: Identifiable {
 
     var hasUnreadEphemeral: Bool { stored.contains(where: \.isEphemeral) }
 
+    /// Whether a message is already here, so a repeated delivery adds nothing.
     func contains(_ id: MessageID) -> Bool {
         stored.contains { $0.id == id } || visit.contains { $0.id == id }
     }
 
+    /// Adds a sent or received message.
     func add(_ message: Message) {
         // The sender's own ephemeral messages never reach storage.
         if message.isEphemeral, message.isMine {
@@ -48,6 +53,7 @@ final class Conversation: Identifiable {
         save()
     }
 
+    /// Updates the state shown below one of this profile's own messages.
     func setDelivery(_ delivery: Message.Delivery, of id: MessageID) {
         if let index = visit.firstIndex(where: { $0.id == id }) {
             visit[index].delivery = delivery
@@ -62,6 +68,7 @@ final class Conversation: Identifiable {
         if !visit.isEmpty { visit = [] }
     }
 
+    /// Deletes messages whose lifetime ended, counted from the time they were sent.
     func purge(now: Date = .now) {
         let current = stored.filter { !$0.isExpired(now: now) }
         guard current.count != stored.count else { return }

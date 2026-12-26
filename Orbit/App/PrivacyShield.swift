@@ -10,6 +10,11 @@ final class PrivacyShield {
     private let hasProfiles: () -> Bool
     private var covers: [ObjectIdentifier: CoverWindow] = [:]
 
+    /// Starts covering windows as their scenes connect.
+    ///
+    /// - Parameters:
+    ///   - lock: The lock that decides whether content may be visible.
+    ///   - hasProfiles: Whether setup is complete. Until then, nothing is covered.
     init(lock: AppLock, hasProfiles: @escaping () -> Bool) {
         self.lock = lock
         self.hasProfiles = hasProfiles
@@ -27,7 +32,8 @@ final class PrivacyShield {
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor @Sendable (PrivacyShield, UIWindowScene) -> Void) {
-        // UIKit posts scene notifications on the main thread.
+        // !!!: Workaround. Keep `queue: nil` with `assumeIsolated`. UIKit posts scene notifications on the main thread, so the
+        // cover appears before iOS takes the app switcher snapshot. A `Task` or an operation queue would run too late.
         center.addObserver(forName: name, object: nil, queue: nil) { [weak self] notification in
             let scene = notification.object as? UIWindowScene
             MainActor.assumeIsolated {
@@ -62,6 +68,7 @@ private final class CoverWindow: UIWindow {
         self.lock = lock
         self.hasProfiles = hasProfiles
         super.init(windowScene: scene)
+        // !!!: Workaround. A window of its own is the only way to cover sheets, alerts and menus. A SwiftUI overlay stays below them.
         windowLevel = .alert + 1
         rootViewController = UIHostingController(rootView: CoverView(lock: lock, status: status))
         status.isActive = scene.activationState == .foregroundActive
@@ -80,8 +87,10 @@ private final class CoverWindow: UIWindow {
         let isCovered = withObservationTracking {
             status.isCaptured || (hasProfiles() && (lock.isLocked || !status.isActive))
         } onChange: { [weak self] in
+            // !!!: Workaround. `onChange` runs once and before the new value is stored, so read again in the next turn.
             Task { @MainActor in self?.track() }
         }
+        // !!!: Workaround. The keyboard has its own window above this one and would keep showing a draft and its suggestions.
         if isCovered, isHidden { windowScene?.windows.forEach { $0.endEditing(true) } }
         isHidden = !isCovered
         if isCovered, status.isActive, !status.isCaptured, lock.isLocked {

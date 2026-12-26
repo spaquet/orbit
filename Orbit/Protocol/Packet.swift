@@ -2,6 +2,7 @@ import Foundation
 
 /// A mesh packet. The header is visible to relays and is not authenticated.
 nonisolated struct Packet: Equatable {
+    /// What a packet carries. The values are part of the protocol.
     enum Kind: UInt8 {
         case presence = 0x01, lookup, groupNotice, groupImageRequest, groupImagePart
         case handshake = 0x10, encrypted, groupMessage
@@ -26,6 +27,7 @@ nonisolated struct Packet: Equatable {
     var created: Date
     var payload: Data
 
+    /// Creates a packet with a new random ID and the full reach of its kind.
     init(_ kind: Kind, from source: RoutingID, to destination: RoutingID = .broadcast, payload: Data, now: Date = .now) {
         self.kind = kind
         linksRemaining = kind.reach
@@ -54,6 +56,7 @@ nonisolated struct Packet: Equatable {
         payload = reader.rest()
     }
 
+    /// The bytes sent over each link.
     var encoded: Data {
         var writer = ByteWriter()
         writer.put(Self.version)
@@ -127,6 +130,9 @@ nonisolated struct Reassembler {
     private static let lifetime: TimeInterval = 30
     private var entries: [Data: Entry] = [:]
 
+    /// Adds one fragment.
+    ///
+    /// - Returns: The original packet once every fragment arrived and its header matches theirs.
     mutating func add(_ packet: Packet, now: Date = .now) -> Packet? {
         guard let fragment = try? Fragment(decoding: packet.payload) else { return nil }
         entries = entries.filter { now.timeIntervalSince($0.value.started) < Self.lifetime }

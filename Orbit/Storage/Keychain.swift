@@ -3,12 +3,14 @@ import Security
 
 /// Profile keys, kept on this device only and never backed up or synchronized.
 nonisolated enum Keychain {
+    /// A Keychain error other than a missing item.
     struct Failure: Error {
         let status: OSStatus
     }
 
     private static let service = "com.stephanepaquet.Orbit.profile"
 
+    /// Stores a secret, replacing an earlier one. `SecItemAdd` fails if the item already exists, so it is removed first.
     static func save(_ data: Data, account: String) throws {
         remove(account: account)
         var item = query(account)
@@ -29,11 +31,15 @@ nonisolated enum Keychain {
         return result as? Data
     }
 
+    /// Deletes one profile's keys, which makes its files unreadable.
     static func remove(account: String) {
         SecItemDelete(query(account) as CFDictionary)
     }
 
     /// Clears keys left by an earlier installation.
+    ///
+    /// - Important: Workaround. iOS deletes an app's files with the app but keeps its Keychain items. Without this call,
+    ///   the keys of deleted profiles would stay on the device indefinitely.
     static func removeAll() {
         SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary)
     }

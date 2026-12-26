@@ -7,6 +7,7 @@ struct Avatar: View {
     var isLive = false
     var fallback = Fallback.person
 
+    /// What to draw without a photo.
     enum Fallback {
         case person, group
     }
@@ -49,6 +50,7 @@ enum PhotoCache {
         return cache
     }()
 
+    /// Decodes a photo once. The data has already passed ``StandardImage``.
     static func image(_ data: Data) -> UIImage? {
         if let image = cache.object(forKey: data as NSData) { return image }
         guard let image = UIImage(data: data) else { return nil }
@@ -56,6 +58,7 @@ enum PhotoCache {
         return image
     }
 
+    /// Forgets every portrait, so none stays readable in memory while Orbit is in the background.
     static func clear() {
         cache.removeAllObjects()
     }

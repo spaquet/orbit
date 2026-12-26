@@ -4,6 +4,7 @@ import Observation
 /// Requires Face ID, Touch ID or the device passcode on launch and after every return from the background.
 @Observable
 final class AppLock {
+    /// What the cover shows while Orbit can't be opened.
     enum State {
         case locked, failed, passcodeMissing, unlocked
     }
@@ -15,7 +16,10 @@ final class AppLock {
 
     var isLocked: Bool { state != .unlocked }
 
+    /// Requires authentication again. Called when every window has left the foreground.
     func lock() {
+        // !!!: Workaround. Keep this guard. The system passcode screen can move Orbit out of the foreground, and locking
+        // again at that moment would restart the prompt it belongs to.
         guard !isAuthenticating else { return }
         state = .locked
     }
@@ -31,6 +35,7 @@ final class AppLock {
         if state == .locked || state == .passcodeMissing { await authenticate() }
     }
 
+    /// Shows the system prompt and updates ``state`` with the result. Does nothing while a prompt is already visible.
     func authenticate() async {
         guard isLocked, !isAuthenticating else { return }
         isAuthenticating = true

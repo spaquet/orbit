@@ -32,7 +32,10 @@ struct ReviewPhotoView: View {
         (.animation, "Animation", "sparkles"), (.illustration, "Illustration", "paintpalette"), (.sketch, "Sketch", "pencil.and.scribble"),
     ]
 
-    /// From iOS 27, Apple's documentation no longer lets Orbit confirm that styling stays on device, so it is hidden there.
+    /// Whether to offer styles from Apple Intelligence.
+    ///
+    /// - Important: Privacy. Photos must never be processed off the device. From iOS 27, Apple's documentation no longer lets
+    ///   Orbit confirm this for Image Playground, so styles are hidden there. Don't enable them without that assurance.
     private var offersStyles: Bool {
         if #available(iOS 27, *) { false } else { supportsImagePlayground }
     }
