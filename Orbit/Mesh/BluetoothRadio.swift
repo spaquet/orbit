@@ -1,0 +1,381 @@
+import CoreBluetooth
+import Foundation
+import Observation
+
+/// Bluetooth Low Energy links in both roles. Knows nothing about profiles or messages.
+@Observable
+final class BluetoothRadio: NSObject, LinkLayer {
+    enum Status {
+        case notAsked, starting, on, off, denied, unsupported
+    }
+
+    private(set) var status: Status
+    private(set) var linkCount = 0
+    @ObservationIgnored var onEvent: ((LinkEvent) -> Void)?
+    @ObservationIgnored var onStatusChange: (() -> Void)?
+
+    private static let service = CBUUID(string: "B632F23D-2D86-4262-917A-95569942C673")
+    private static let characteristic = CBUUID(string: "99022C2A-A347-4D62-BA22-F383C315EFC5")
+    private static let maxOutgoing = 6
+    private static let maxIncoming = 8
+    private static let maxQueuedSegments = 256
+
+    private final class Link {
+        enum Endpoint {
+            case outgoing(CBPeripheral, CBCharacteristic)
+            case incoming(CBCentral)
+        }
+
+        let id = LinkID()
+        let endpoint: Endpoint
+        var queue: [Data] = []
+        var joiner = LinkSegmenter()
+
+        init(_ endpoint: Endpoint) { self.endpoint = endpoint }
+
+        var limit: Int {
+            switch endpoint {
+            case .outgoing(let peripheral, _): peripheral.maximumWriteValueLength(for: .withoutResponse)
+            case .incoming(let central): central.maximumUpdateValueLength
+            }
+        }
+    }
+
+    private struct Backoff {
+        var failures = 0
+        var until = Date.distantPast
+    }
+
+    @ObservationIgnored private var central: CBCentralManager?
+    @ObservationIgnored private var peripheral: CBPeripheralManager?
+    @ObservationIgnored private var outbox: CBMutableCharacteristic?
+    @ObservationIgnored private var isRunning = false
+    @ObservationIgnored private var isInBackground = false
+    @ObservationIgnored private var links: [LinkID: Link] = [:]
+    /// Connecting and connected neighbors. Core Bluetooth needs a strong reference.
+    @ObservationIgnored private var peripherals: [UUID: CBPeripheral] = [:]
+    @ObservationIgnored private var backoffs: [UUID: Backoff] = [:]
+    @ObservationIgnored private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private var boostUntil = Date.distantPast
+    @ObservationIgnored private var isolatedSince = Date.now
+
+    override init() {
+        status = switch CBManager.authorization {
+        case .notDetermined: .notAsked
+        case .allowedAlways: .starting
+        default: .denied
+        }
+        super.init()
+    }
+
+    /// Creates the managers, which shows the system prompt the first time.
+    func activate() {
+        guard central == nil else { return }
+        central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        peripheral = CBPeripheralManager(delegate: self, queue: .main, options: [CBPeripheralManagerOptionShowPowerAlertKey: false])
+    }
+
+    func start() {
+        guard !isRunning else { return }
+        isRunning = true
+        isolatedSince = .now
+        activate()
+        publish()
+        scheduleScan()
+    }
+
+    func stop() {
+        isRunning = false
+        scanTask?.cancel()
+        scanTask = nil
+        if central?.state == .poweredOn {
+            central?.stopScan()
+            for neighbor in peripherals.values { central?.cancelPeripheralConnection(neighbor) }
+        }
+        if peripheral?.state == .poweredOn {
+            peripheral?.stopAdvertising()
+            // Centrals see the service disappear and disconnect.
+            peripheral?.removeAllServices()
+        }
+        outbox = nil
+        peripherals = [:]
+        backoffs = [:]
+        dropAllLinks()
+    }
+
+    func send(_ packet: Data, on id: LinkID) {
+        guard let link = links[id] else { return }
+        let segments = LinkSegmenter.split(packet, limit: link.limit)
+        // Never queue part of a packet. The mesh handles the loss.
+        guard link.queue.count + segments.count <= Self.maxQueuedSegments else { return }
+        link.queue += segments
+        flush(link)
+    }
+
+    func close(_ id: LinkID) {
+        // A peripheral cannot disconnect a central, so only outgoing links close here.
+        guard case .outgoing(let neighbor, _) = links[id]?.endpoint else { return }
+        backoffs[neighbor.identifier] = Backoff(until: .now + 60)
+        central?.cancelPeripheralConnection(neighbor)
+    }
+
+    /// Scans continuously for a short time while someone is looking for people.
+    func boostDiscovery() {
+        boostUntil = .now + 20
+        if isRunning, !isInBackground { scheduleScan() }
+    }
+
+    func setInBackground(_ value: Bool) {
+        guard isInBackground != value else { return }
+        isInBackground = value
+        if isRunning { scheduleScan() }
+    }
+
+    // MARK: Links
+
+    private func add(_ endpoint: Link.Endpoint, isOutgoing: Bool) {
+        let link = Link(endpoint)
+        links[link.id] = link
+        linkCount = links.count
+        onEvent?(.up(link.id, isOutgoing: isOutgoing))
+    }
+
+    private func remove(_ link: Link?) {
+        guard let link, links.removeValue(forKey: link.id) != nil else { return }
+        linkCount = links.count
+        if links.isEmpty { isolatedSince = .now }
+        onEvent?(.down(link.id))
+    }
+
+    private func dropAllLinks() {
+        for link in Array(links.values) { remove(link) }
+    }
+
+    private func link(to neighbor: CBPeripheral) -> Link? {
+        links.values.first {
+            if case .outgoing(let other, _) = $0.endpoint { other.identifier == neighbor.identifier } else { false }
+        }
+    }
+
+    private func link(from sender: CBCentral) -> Link? {
+        links.values.first {
+            if case .incoming(let other) = $0.endpoint { other.identifier == sender.identifier } else { false }
+        }
+    }
+
+    private func flush(_ link: Link) {
+        while let segment = link.queue.first {
+            switch link.endpoint {
+            case .outgoing(let neighbor, let characteristic):
+                guard neighbor.canSendWriteWithoutResponse else { return }
+                neighbor.writeValue(segment, for: characteristic, type: .withoutResponse)
+            case .incoming(let receiver):
+                guard let outbox, peripheral?.updateValue(segment, for: outbox, onSubscribedCentrals: [receiver]) == true else { return }
+            }
+            link.queue.removeFirst()
+        }
+    }
+
+    private func receive(_ segment: Data, on link: Link) {
+        if let packet = link.joiner.join(segment) { onEvent?(.packet(packet, link.id)) }
+    }
+
+    // MARK: Scanning and advertising
+
+    /// Requested scan and pause times in seconds. A nil pause means continuous.
+    private var duty: (scan: Double, pause: Double?) {
+        if isInBackground { return (60, nil) }
+        if boostUntil > .now { return (max(1, boostUntil.timeIntervalSinceNow), nil) }
+        let process = ProcessInfo.processInfo
+        let isCrowded = links.count >= 6
+        if process.isLowPowerModeEnabled || process.thermalState == .serious || process.thermalState == .critical {
+            return isCrowded ? (2, 20) : (3, 15)
+        }
+        if isCrowded { return (3, 15) }
+        // A brief increase after becoming isolated, then the regular schedule.
+        if links.isEmpty, isolatedSince.timeIntervalSinceNow > -60 { return (5, 5) }
+        return (5, 10)
+    }
+
+    private func scheduleScan() {
+        scanTask?.cancel()
+        guard isRunning, central?.state == .poweredOn else { return }
+        if isInBackground {
+            // iOS schedules background scans itself.
+            scan()
+            return
+        }
+        scanTask = Task { [weak self] in
+            while !Task.isCancelled, let self {
+                let duty = duty
+                scan()
+                guard (try? await Task.sleep(for: .seconds(duty.scan), tolerance: .seconds(1))) != nil else { return }
+                if let pause = duty.pause {
+                    if central?.state == .poweredOn { central?.stopScan() }
+                    guard (try? await Task.sleep(for: .seconds(pause), tolerance: .seconds(2))) != nil else { return }
+                }
+            }
+        }
+    }
+
+    private func scan() {
+        guard isRunning, let central, central.state == .poweredOn else { return }
+        guard peripherals.count < Self.maxOutgoing else { return central.stopScan() }
+        central.scanForPeripherals(withServices: [Self.service])
+    }
+
+    private func publish() {
+        guard isRunning, outbox == nil, let peripheral, peripheral.state == .poweredOn else { return }
+        let characteristic = CBMutableCharacteristic(
+            type: Self.characteristic, properties: [.notify, .writeWithoutResponse], value: nil, permissions: .writeable)
+        let service = CBMutableService(type: Self.service, primary: true)
+        service.characteristics = [characteristic]
+        outbox = characteristic
+        peripheral.add(service)
+    }
+
+    private func updateStatus() {
+        guard let central else { return }
+        status = switch central.state {
+        case .poweredOn: .on
+        case .poweredOff: .off
+        case .unauthorized: .denied
+        case .unsupported: .unsupported
+        default: CBManager.authorization == .notDetermined ? .notAsked : .starting
+        }
+        onStatusChange?()
+    }
+
+    private func fail(_ neighbor: CBPeripheral) {
+        var backoff = backoffs[neighbor.identifier] ?? Backoff()
+        backoff.failures += 1
+        backoff.until = .now + min(300, 5 * pow(2, Double(backoff.failures - 1)))
+        if backoffs.count > 200 { backoffs = backoffs.filter { $0.value.until > .now } }
+        backoffs[neighbor.identifier] = backoff
+    }
+}
+
+// MARK: - Central role
+
+extension BluetoothRadio: CBCentralManagerDelegate, CBPeripheralDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        updateStatus()
+        if central.state == .poweredOn {
+            scheduleScan()
+        } else {
+            scanTask?.cancel()
+            peripherals = [:]
+            dropAllLinks()
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover neighbor: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
+        guard isRunning, peripherals[neighbor.identifier] == nil, peripherals.count < Self.maxOutgoing,
+              (backoffs[neighbor.identifier]?.until ?? .distantPast) <= .now else { return }
+        peripherals[neighbor.identifier] = neighbor
+        neighbor.delegate = self
+        central.connect(neighbor)
+        // Core Bluetooth connection attempts never time out by themselves.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(12))
+            guard let self, peripherals[neighbor.identifier] === neighbor, link(to: neighbor) == nil else { return }
+            fail(neighbor)
+            self.central?.cancelPeripheralConnection(neighbor)
+            peripherals[neighbor.identifier] = nil
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect neighbor: CBPeripheral) {
+        guard isRunning, peripherals[neighbor.identifier] != nil else { return central.cancelPeripheralConnection(neighbor) }
+        neighbor.discoverServices([Self.service])
+    }
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect neighbor: CBPeripheral, error: (any Error)?) {
+        peripherals[neighbor.identifier] = nil
+        fail(neighbor)
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral neighbor: CBPeripheral, error: (any Error)?) {
+        guard peripherals.removeValue(forKey: neighbor.identifier) != nil else { return }
+        if (backoffs[neighbor.identifier]?.until ?? .distantPast) <= .now { fail(neighbor) }
+        remove(link(to: neighbor))
+    }
+
+    func peripheral(_ neighbor: CBPeripheral, didDiscoverServices error: (any Error)?) {
+        guard let service = neighbor.services?.first(where: { $0.uuid == Self.service }) else { return giveUp(on: neighbor) }
+        neighbor.discoverCharacteristics([Self.characteristic], for: service)
+    }
+
+    func peripheral(_ neighbor: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
+        guard let characteristic = service.characteristics?.first(where: { $0.uuid == Self.characteristic }) else {
+            return giveUp(on: neighbor)
+        }
+        neighbor.setNotifyValue(true, for: characteristic)
+    }
+
+    func peripheral(_ neighbor: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: (any Error)?) {
+        guard characteristic.isNotifying else { return giveUp(on: neighbor) }
+        guard isRunning, peripherals[neighbor.identifier] != nil, link(to: neighbor) == nil else { return }
+        backoffs[neighbor.identifier] = nil
+        add(.outgoing(neighbor, characteristic), isOutgoing: true)
+    }
+
+    func peripheral(_ neighbor: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
+        guard error == nil, let value = characteristic.value, let link = link(to: neighbor) else { return }
+        receive(value, on: link)
+    }
+
+    func peripheralIsReady(toSendWriteWithoutResponse neighbor: CBPeripheral) {
+        if let link = link(to: neighbor) { flush(link) }
+    }
+
+    func peripheral(_ neighbor: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
+        if invalidatedServices.contains(where: { $0.uuid == Self.service }) { giveUp(on: neighbor) }
+    }
+
+    private func giveUp(on neighbor: CBPeripheral) {
+        central?.cancelPeripheralConnection(neighbor)
+    }
+}
+
+// MARK: - Peripheral role
+
+extension BluetoothRadio: CBPeripheralManagerDelegate {
+    func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+        outbox = nil
+        if peripheral.state == .poweredOn {
+            peripheral.removeAllServices()
+            publish()
+        }
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: (any Error)?) {
+        guard isRunning, error == nil else { return }
+        // The service UUID is the only thing Orbit advertises.
+        peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [Self.service]])
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
+        let incoming = links.values.count { if case .incoming = $0.endpoint { true } else { false } }
+        guard isRunning, link(from: central) == nil, incoming < Self.maxIncoming else { return }
+        peripheral.setDesiredConnectionLatency(.medium, for: central)
+        add(.incoming(central), isOutgoing: false)
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
+        remove(link(from: central))
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        for request in requests {
+            guard let value = request.value, let link = link(from: request.central) else { continue }
+            receive(value, on: link)
+        }
+    }
+
+    func peripheralManagerIsReady(toUpdateSubscribers peripheral: CBPeripheralManager) {
+        for link in links.values {
+            if case .incoming = link.endpoint { flush(link) }
+        }
+    }
+}

@@ -1,0 +1,135 @@
+import SwiftUI
+import UIKit
+
+/// Covers every window above sheets and alerts while Orbit is locked, inactive or being captured.
+///
+/// iOS reports a still screenshot only after it happened, so this cannot prevent one.
+final class PrivacyShield {
+    private let lock: AppLock
+    /// Setup shows system prompts before there is anything to hide.
+    private let hasProfiles: () -> Bool
+    private var covers: [ObjectIdentifier: CoverWindow] = [:]
+
+    init(lock: AppLock, hasProfiles: @escaping () -> Bool) {
+        self.lock = lock
+        self.hasProfiles = hasProfiles
+        let center = NotificationCenter.default
+        observe(center, UIScene.willConnectNotification) { $0.attach($1) }
+        observe(center, UIScene.didDisconnectNotification) { $0.covers[ObjectIdentifier($1)] = nil }
+        observe(center, UIScene.willDeactivateNotification) { $0.update($1, isActive: false) }
+        observe(center, UIScene.didActivateNotification) { $0.update($1, isActive: true) }
+        observe(center, UIScene.didEnterBackgroundNotification) { shield, _ in
+            let isVisible = UIApplication.shared.connectedScenes.contains {
+                $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
+            }
+            if !isVisible { shield.lock.lock() }
+        }
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor @Sendable (PrivacyShield, UIWindowScene) -> Void) {
+        // UIKit posts scene notifications on the main thread.
+        center.addObserver(forName: name, object: nil, queue: nil) { [weak self] notification in
+            let scene = notification.object as? UIWindowScene
+            MainActor.assumeIsolated {
+                if let self, let scene { action(self, scene) }
+            }
+        }
+    }
+
+    private func attach(_ scene: UIWindowScene) {
+        guard covers[ObjectIdentifier(scene)] == nil else { return }
+        covers[ObjectIdentifier(scene)] = CoverWindow(scene: scene, lock: lock, hasProfiles: hasProfiles)
+    }
+
+    private func update(_ scene: UIWindowScene, isActive: Bool) {
+        attach(scene)
+        covers[ObjectIdentifier(scene)]?.status.isActive = isActive
+    }
+}
+
+@Observable
+private final class CoverStatus {
+    var isActive = false
+    var isCaptured = false
+}
+
+private final class CoverWindow: UIWindow {
+    let status = CoverStatus()
+    private let lock: AppLock
+    private let hasProfiles: () -> Bool
+
+    init(scene: UIWindowScene, lock: AppLock, hasProfiles: @escaping () -> Bool) {
+        self.lock = lock
+        self.hasProfiles = hasProfiles
+        super.init(windowScene: scene)
+        windowLevel = .alert + 1
+        rootViewController = UIHostingController(rootView: CoverView(lock: lock, status: status))
+        status.isActive = scene.activationState == .foregroundActive
+        status.isCaptured = scene.traitCollection.sceneCaptureState == .active
+        scene.registerForTraitChanges([UITraitSceneCaptureState.self]) { [weak self] (scene: UIWindowScene, _) in
+            self?.status.isCaptured = scene.traitCollection.sceneCaptureState == .active
+        }
+        track()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    /// Re-evaluates visibility whenever an observed value changes.
+    private func track() {
+        let isCovered = withObservationTracking {
+            status.isCaptured || (hasProfiles() && (lock.isLocked || !status.isActive))
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.track() }
+        }
+        if isCovered, isHidden { windowScene?.windows.forEach { $0.endEditing(true) } }
+        isHidden = !isCovered
+        if isCovered, status.isActive, !status.isCaptured, lock.isLocked {
+            Task { await lock.authenticateIfNeeded() }
+        }
+    }
+}
+
+private struct CoverView: View {
+    let lock: AppLock
+    let status: CoverStatus
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if status.isCaptured {
+                message("eye.slash", "Content hidden", "Stop recording, sharing or mirroring your screen to return to Orbit.")
+            } else if !status.isActive {
+                Image(.orbitMark).resizable().scaledToFit().frame(width: 96)
+                Text("Orbit").font(.title2.bold())
+            } else {
+                switch lock.state {
+                case .locked, .unlocked:
+                    message("lock", "Orbit is locked", "Use Face ID, Touch ID or your device passcode to continue.")
+                    button("Unlock") { Task { await lock.authenticate() } }
+                case .failed:
+                    message("lock", "Unlock failed", "Try again with biometrics or your device passcode.")
+                    button("Try again") { Task { await lock.authenticate() } }
+                case .passcodeMissing:
+                    message("lock", "Set a passcode", "Set a device passcode in Settings before opening Orbit.")
+                    button("Open Settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
+                }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.mist).ignoresSafeArea())
+    }
+
+    @ViewBuilder
+    private func message(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+        Image(systemName: symbol).font(.system(size: 44)).foregroundStyle(.tint).accessibilityHidden(true)
+        Text(title).font(.title2.bold())
+        Text(detail).foregroundStyle(Color(.slate))
+    }
+
+    private func button(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).primaryAction().frame(maxWidth: 310).padding(.top, 8)
+    }
+}
