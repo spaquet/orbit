@@ -26,7 +26,8 @@ final class Account {
     var outgoing: [ProfileID: IncomingRequest.Kind] = [:]
     var invitation: (group: GroupID, invitation: Invitation)?
     /// The conversation currently visible and unlocked.
-    var visibleThread: UUID?
+    @ObservationIgnored var visibleThread: UUID?
+    @ObservationIgnored var isActivityVisible = false
 
     @ObservationIgnored let keys: ProfileKeys
     @ObservationIgnored let vault: Vault
@@ -82,6 +83,19 @@ final class Account {
     func endVisits() {
         for conversation in conversations.values { conversation.endVisit() }
         visibleThread = nil
+        isActivityVisible = false
+    }
+
+    /// Forgets what only mattered while this profile was shared.
+    func stopSharing() {
+        outgoing = [:]
+        nearbyGroups = [:]
+        invitation = nil
+        passingImages = [:]
+        if state.requests.contains(where: { $0.kind == .save }) {
+            state.requests.removeAll { $0.kind == .save }
+            save()
+        }
     }
 
     func markRead(_ thread: UUID) {
@@ -104,6 +118,11 @@ final class Account {
             || adminGroups.contains { !$0.applicants.isEmpty || !visibleReports($0).isEmpty }
     }
 
+    /// Unread conversations and open decisions, as shown on the app icon.
+    var pendingCount: Int {
+        state.unread.count + state.requests.count + adminGroups.reduce(0) { $0 + $1.applicants.count + visibleReports($1).count }
+    }
+
     /// Deletes expired messages, requests and replay records.
     func purge(now: Date = .now) {
         lastPurge = now
@@ -115,8 +134,10 @@ final class Account {
         state.requests.removeAll { now.timeIntervalSince($0.date) > day }
         state.emoji.removeAll { now.timeIntervalSince($0.date) > 7 * day }
         state.events.removeAll { now.timeIntervalSince($0.date) > 30 * day }
-        state.unread = state.unread.filter { threads.contains($0) && !conversation($0).messages.isEmpty }
+        let expired = state.unread.filter { !threads.contains($0) || conversation($0).messages.isEmpty }
+        state.unread.subtract(expired)
         save()
+        for thread in expired { onResolved?(thread) }
     }
 
     /// Records a message ID. Returns false for a duplicate.

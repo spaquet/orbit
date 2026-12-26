@@ -244,3 +244,25 @@ struct GroupProtocolTests {
         #expect(Invitation(code: "https://example.com") == nil)
     }
 }
+
+struct WebLinkTests {
+    private func links(_ text: String) -> [String] {
+        let result = WebLinks.attributed(text)
+        #expect(String(result.characters) == text)
+        return result.runs.compactMap { $0.link?.absoluteString }
+    }
+
+    @Test func webAddressesBecomeLinks() {
+        #expect(links("See https://example.com/a?b=1, or HTTP://Example.org.") == ["https://example.com/a?b=1", "HTTP://Example.org"])
+        #expect(links("(https://example.com/x) and https://example.com/a_(b)") == ["https://example.com/x", "https://example.com/a_(b)"])
+        #expect(links("👋 https://example.com\nbye") == ["https://example.com"])
+    }
+
+    @Test func unsafeOrOtherAddressesStayText() {
+        for text in ["javascript:alert(1)", "ftp://example.com", "example.com", "https://", "https://user:pass@example.com",
+                     "https://a@example.com", "https://example.com\\@evil.com", "https://exa\u{202E}mple.com", "xhttps://example.com",
+                     "[name](javascript:x)", "<a href=x>https</a>"] {
+            #expect(links(text).isEmpty, "\(text)")
+        }
+    }
+}

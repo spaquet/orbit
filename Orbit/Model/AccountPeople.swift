@@ -329,6 +329,10 @@ extension Account {
         mesh.lookUp(noiseKey: person.card.noiseKey)
     }
 
+    func lookUpThread(_ thread: UUID) {
+        if let person = state.people.values.first(where: { $0.thread == thread }) { lookUp(person.id) }
+    }
+
     func notify(_ alert: Alert) {
         onAlert?(alert)
     }

@@ -1,0 +1,80 @@
+import SwiftUI
+
+struct MyProfilesView: View {
+    @Environment(OrbitModel.self) private var model
+    @Environment(Account.self) private var account
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationSplitView(preferredCompactColumn: $router.settingColumn) {
+            List(selection: $router.setting) {
+                Section {
+                    ForEach(model.profiles) { profile in
+                        Button { model.select(profile.id) } label: { row(profile) }.buttonStyle(.plain)
+                    }
+                }
+                Section {
+                    Toggle("Share this profile", isOn: Binding { model.isSharing } set: { shares in
+                        model.setSharing(shares)
+                        model.toast = shares
+                            ? (model.isVisible ? String(localized: "Your profile is visible nearby") : String(localized: "Sharing starts when Bluetooth is on"))
+                            : String(localized: "Your profile is hidden")
+                    })
+                    Button("Edit profile", systemImage: "square.and.pencil") { router.sheet = .editProfile }
+                } footer: {
+                    Text("Switching profiles stops sharing. Contacts, chats and interactions stay separate.")
+                }
+                Section("Preferences") {
+                    NavigationLink(value: Router.Setting.notifications) { Label("Notifications", systemImage: "bell") }
+                    NavigationLink(value: Router.Setting.privacy) { Label("Message privacy", systemImage: "lock") }
+                    NavigationLink(value: Router.Setting.mesh) { Label("Bluetooth mesh", systemImage: "antenna.radiowaves.left.and.right") }
+                    NavigationLink(value: Router.Setting.blocked) { Label("Blocked people", systemImage: "hand.raised") }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .orbitForm()
+            .navigationTitle("My profiles")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add profile", systemImage: "plus") { router.sheet = .createProfile }
+                }
+            }
+        } detail: {
+            NavigationStack {
+                switch router.setting {
+                case .notifications: NotificationSettingsView()
+                case .privacy: MessagePrivacyView()
+                case .mesh: MeshStatusView()
+                case .blocked: BlockedPeopleView()
+                case nil:
+                    let card = account.profile.card
+                    ProfilePreview(name: card.name, bio: card.bio, photo: account.image(card.photo))
+                }
+            }
+        }
+    }
+
+    private func row(_ profile: LocalProfile) -> some View {
+        let isSelected = profile.id == account.localID
+        return HStack(spacing: 13) {
+            Avatar(photo: model.photo(of: profile))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(profile.card.name).fontWeight(.semibold)
+                Text(status(isSelected)).font(.subheadline)
+                    .foregroundStyle(isSelected && model.isVisible ? Color(.liveTeal) : Color(.slate))
+            }
+            Spacer()
+            if isSelected { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func status(_ isSelected: Bool) -> LocalizedStringKey {
+        guard isSelected else { return "Inactive" }
+        if model.isVisible { return "Sharing now" }
+        return model.isSharing ? "Waiting for Bluetooth" : "Selected · Hidden"
+    }
+}

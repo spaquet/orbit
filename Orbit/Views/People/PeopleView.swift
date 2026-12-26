@@ -1,0 +1,206 @@
+import SwiftUI
+
+struct PeopleView: View {
+    enum Filter: CaseIterable {
+        case nearMe, proximity, met
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .nearMe: "Near Me"
+            case .proximity: "Proximity"
+            case .met: "People Met"
+            }
+        }
+    }
+
+    @Environment(OrbitModel.self) private var model
+    @Environment(Account.self) private var account
+    @Environment(Router.self) private var router
+    @State private var filter = Filter.nearMe
+    @State private var query = ""
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationSplitView(preferredCompactColumn: $router.peopleColumn) {
+            List(selection: $router.person) {
+                Picker("Show", selection: $filter) {
+                    ForEach(Filter.allCases, id: \.self) { Text($0.title) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .listRowBackground(Color.clear)
+                .listRowInsets(.init())
+                content
+            }
+            .listStyle(.insetGrouped)
+            .orbitForm()
+            .searchable(text: $query, prompt: "Find a person")
+            .navigationTitle("People")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("My profiles") { router.tab = .profile }
+                        .buttonStyle(ProfileButtonStyle(photo: account.image(account.profile.card.photo)))
+                }
+            }
+            .onAppear { model.radio.boostDiscovery() }
+        } detail: {
+            NavigationStack {
+                if let id = router.person {
+                    ProfileDetailView(id: id).id(id)
+                } else {
+                    ContentUnavailableView("No selection", systemImage: "person.2", description: Text("Select someone from the list."))
+                }
+            }
+        }
+    }
+
+    private var people: [(id: ProfileID, name: String)] {
+        let people = switch filter {
+        case .nearMe: account.nearMe.map { ($0.id, $0.card.name) }
+        case .proximity: account.inProximity.map { ($0.id, $0.card.name) }
+        case .met: account.peopleMet.map { ($0.id, $0.card.name) }
+        }
+        return query.isEmpty ? people : people.filter { $0.1.localizedStandardContains(query) }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if filter != .met, model.radio.status != .on, model.radio.status != .starting {
+            BluetoothProblem().listRowBackground(Color.clear)
+        } else if filter != .met, !model.isSharing {
+            ContentUnavailableView {
+                Label("Sharing is off", systemImage: "eye.slash")
+            } description: {
+                Text("Turn on sharing to see nearby people. They can then see your photo, name and bio.")
+            } actions: {
+                Button("Turn on sharing") { model.setSharing(true) }.primaryAction()
+            }
+            .listRowBackground(Color.clear)
+        } else {
+            let people = people
+            if filter != .met, query.isEmpty {
+                Radar(people: people) { router.person = $0 }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(.init())
+                    .listRowSeparator(.hidden)
+            }
+            if people.isEmpty {
+                ContentUnavailableView("No people found", systemImage: "person.2", description: Text(emptyText))
+                    .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(people, id: \.id) { person in
+                        NavigationLink(value: person.id) { PersonRow(id: person.id, name: person.name) }
+                    }
+                } header: {
+                    HStack {
+                        Text(heading)
+                        Spacer()
+                        Text("^[\(people.count) person](inflect: true)")
+                    }
+                } footer: {
+                    if filter == .proximity { Text("Profiles within one or two Bluetooth links.") }
+                }
+            }
+        }
+    }
+
+    private var heading: LocalizedStringKey {
+        switch filter {
+        case .nearMe: "Direct Bluetooth links"
+        case .proximity: "Within two hops"
+        case .met: "People met"
+        }
+    }
+
+    private var emptyText: LocalizedStringKey {
+        if !query.isEmpty { return "Try another name." }
+        return filter == .met ? "Saved profiles will appear here." : "Shared profiles will appear when people are nearby."
+    }
+}
+
+private struct ProfileButtonStyle: ButtonStyle {
+    let photo: Data?
+
+    func makeBody(configuration: Configuration) -> some View {
+        Avatar(photo: photo, size: 34)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .accessibilityLabel("My profiles")
+    }
+}
+
+/// Explains why nobody can be reached and how to fix it.
+struct BluetoothProblem: View {
+    @Environment(OrbitModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "antenna.radiowaves.left.and.right.slash")
+        } description: {
+            Text(detail)
+        } actions: {
+            if model.radio.status == .notAsked {
+                Button("Review Bluetooth") { model.radio.activate() }.primaryAction()
+            } else if model.radio.status == .denied {
+                Button("Open Settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }.primaryAction()
+            }
+        }
+    }
+
+    private var title: LocalizedStringKey {
+        switch model.radio.status {
+        case .denied: "Bluetooth access denied"
+        case .unsupported: "Bluetooth unavailable"
+        case .notAsked: "Bluetooth isn’t set up"
+        default: "Bluetooth is off"
+        }
+    }
+
+    private var detail: LocalizedStringKey {
+        switch model.radio.status {
+        case .denied: "Allow Bluetooth for Orbit in Settings to discover people and chat."
+        case .unsupported: "This device can’t use Bluetooth Low Energy."
+        case .notAsked: "Orbit needs Bluetooth to discover people and chat."
+        default: "Turn on Bluetooth in Control Center or Settings to discover people and chat."
+        }
+    }
+}
+
+/// An illustration of who is reachable. Rings show no physical distance, and the list below has the same people.
+private struct Radar: View {
+    let people: [(id: ProfileID, name: String)]
+    let open: (ProfileID) -> Void
+    @Environment(Account.self) private var account
+    @Environment(Router.self) private var router
+
+    private static let spots: [(x: Double, y: Double, size: CGFloat)] = [
+        (0.73, 0.22, 61), (0.15, 0.52, 50), (0.59, 0.87, 44), (0.86, 0.68, 44), (0.37, 0.12, 44),
+    ]
+
+    var body: some View {
+        GeometryReader { space in
+            let size = space.size
+            ZStack {
+                ForEach([1.0, 0.7, 0.4], id: \.self) { scale in
+                    Circle().stroke(Color.accentColor.opacity(0.22), lineWidth: 1.2).frame(width: size.height * scale)
+                }
+                Button("Bluetooth status", systemImage: "antenna.radiowaves.left.and.right") { router.sheet = .mesh }
+                    .labelStyle(.iconOnly)
+                    .font(.title2)
+                    .foregroundStyle(.white)
+                    .frame(width: 66, height: 66)
+                    .background(Color(.cobalt), in: .circle)
+                    .position(x: size.width / 2, y: size.height / 2)
+                ForEach(Array(zip(people, Self.spots)), id: \.0.id) { person, spot in
+                    Button { open(person.id) } label: { Avatar(photo: account.photo(of: person.id), size: spot.size) }
+                        .accessibilityLabel(person.name)
+                        .position(x: size.width * spot.x, y: size.height * spot.y)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(height: 250)
+        .padding(.vertical, 12)
+    }
+}

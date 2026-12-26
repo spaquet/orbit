@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct OrbitApp: App {
     @State private var model: OrbitModel
+    @Environment(\.scenePhase) private var phase
     private let shield: PrivacyShield
 
     init() {
@@ -16,6 +17,13 @@ struct OrbitApp: App {
             RootView()
                 .environment(model)
                 .tint(.accentColor)
+        }
+        .onChange(of: phase) { _, phase in
+            switch phase {
+            case .background: model.enterBackground()
+            case .active: model.enterForeground()
+            default: break
+            }
         }
     }
 }
@@ -31,15 +39,5 @@ struct RootView: View {
         } else {
             Color(.mist).ignoresSafeArea()
         }
-    }
-}
-
-struct MainView: View {
-    @Environment(OrbitModel.self) private var model
-
-    var body: some View {
-        ContentUnavailableView(
-            "Welcome, \(model.selected?.card.name ?? "")", systemImage: "person.2",
-            description: Text("People nearby will appear here."))
     }
 }

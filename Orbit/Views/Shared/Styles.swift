@@ -22,9 +22,37 @@ extension View {
         modifier(ToastModifier())
     }
 
+    /// Standard close button for sheets without a decision.
+    func closeButton() -> some View {
+        modifier(CloseButton())
+    }
+
+    /// Asks before a destructive or lasting action.
+    func confirmation(
+        _ title: LocalizedStringKey, isPresented: Binding<Bool>, role: ButtonRole? = .destructive,
+        message: LocalizedStringKey, action: @escaping () -> Void
+    ) -> some View {
+        alert(title, isPresented: isPresented) {
+            Button(title, role: role, action: action)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(message)
+        }
+    }
+
     /// Form background matching the design palette.
     func orbitForm() -> some View {
         scrollContentBackground(.hidden).background(Color(.mist))
+    }
+}
+
+private struct CloseButton: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+        }
     }
 }
 
