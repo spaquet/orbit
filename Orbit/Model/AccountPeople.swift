@@ -241,6 +241,9 @@ extension Account {
         outgoing[id] = nil
         if let thread = state.people[id]?.thread { state.unread.remove(thread) }
         save()
+        // The alerts for unread messages and requests no longer lead anywhere useful.
+        onResolved?(state.people[id]?.thread)
+        onResolved?(nil)
     }
 
     /// Erases the local copy of an ended chat.
@@ -266,6 +269,7 @@ extension Account {
         forgetActivity(id)
         outgoing[id] = nil
         save()
+        onResolved?(nil)
     }
 
     // MARK: Blocking

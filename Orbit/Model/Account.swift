@@ -45,6 +45,10 @@ final class Account {
     @ObservationIgnored var noticesHeard: [GroupID: Date] = [:]
     @ObservationIgnored private var lastPurge = Date.distantPast
     @ObservationIgnored var announcedTags: [Data: GroupID] = [:]
+    /// People this phone recently gave a public group to, so they also learn of its changes.
+    ///
+    /// - Important: Privacy. Keep this in memory and out of every view. Public groups have no member list or count.
+    @ObservationIgnored var readers: [GroupID: Set<ProfileID>] = [:]
 
     /// Loads a profile's stored state and removes what expired.
     ///
@@ -99,6 +103,7 @@ final class Account {
     func stopSharing() {
         outgoing = [:]
         nearbyGroups = [:]
+        readers = [:]
         invitation = nil
         passingImages = [:]
         if state.requests.contains(where: { $0.kind == .save }) {

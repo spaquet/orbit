@@ -158,6 +158,7 @@ struct ReviewPhotoView: View {
                     }
                 }
             }
+            Text("Each style creates a new interpretation of your photo.").font(.footnote).foregroundStyle(Color(.slate))
         }
     }
 

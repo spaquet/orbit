@@ -103,10 +103,16 @@ extension Account {
     }
 
     private func distribute(_ group: OrbitGroup) {
-        let audience = group.summary.isPrivate ? group.state.members.map(\.id) : group.authors.map(\.id) + group.state.admins.map(\.id)
+        let audience = group.summary.isPrivate ? group.state.members.map(\.id) : group.authors.map(\.id) + group.state.admins.map(\.id) + readers[group.id, default: []]
         for member in Set(audience) where member != id && live[member] != nil && !group.state.isBanned(member) {
             post(.groupState(group.state, key: group.key), to: member)
         }
+    }
+
+    /// Remembers who reads a public group, up to a fixed number.
+    private func noteReader(_ id: ProfileID, of group: OrbitGroup) {
+        guard !group.summary.isPrivate, readers[group.id, default: []].count < 200 else { return }
+        readers[group.id, default: []].insert(id)
     }
 
     private func post(_ message: PrivateMessage, to id: ProfileID) {
@@ -347,6 +353,7 @@ extension Account {
             guard let known = state.groups[group], isAdmin(known), known.state.isAdmin(peer.id) else { return false }
             state.groups[group]?.reports.removeAll { $0.reported.id == reported && $0.reporter.id == reporter }
             save()
+            onResolved?(nil)
             return true
         case .invitationOpened(let secret):
             guard let group = validInvitation(secret, from: peer) else { return false }
@@ -381,6 +388,7 @@ extension Account {
             if isAdmin(group) { post(.groupRemoved(id), to: peer.id) }
             return true
         }
+        noteReader(peer.id, of: group)
         if epoch < group.state.epoch {
             Task {
                 // Older changes of admins come first, so each step can be verified.
@@ -434,6 +442,11 @@ extension Account {
         if old.summary.image != new.summary.image { dropImage(old.summary.image) }
         loadGroupImage(new, from: peer)
         save()
+        onResolved?(nil)
+        // An admin may never have met the people who got this public group from here. Older states are ignored, so this ends.
+        for reader in readers[new.id, default: []] where reader != peer.id && !new.isBanned(reader) {
+            post(.groupState(new, key: key), to: reader)
+        }
         if new.isClosed {
             loseAccess(new.id, .closed)
         } else if !new.admits(id) {
@@ -468,6 +481,8 @@ extension Account {
         state.groups[id]?.key = Data()
         state.groups[id]?.applicants = []
         state.groups[id]?.reports = []
+        state.unread.remove(group.thread)
+        onResolved?(group.thread)
         record(standing == .closed ? .closed : .removed, name: group.summary.name)
     }
 
@@ -485,6 +500,7 @@ extension Account {
             ?? state.groups.values.first { $0.isActive && GroupText.tags(key: $0.key).contains(tag) }
         guard let group = match, isAnnounced(group), !group.state.isBanned(peer.id) else { return false }
         if !group.summary.isPrivate || group.state.isMember(peer.id) {
+            noteReader(peer.id, of: group)
             post(.groupState(group.state, key: group.key), to: peer.id)
             return true
         }

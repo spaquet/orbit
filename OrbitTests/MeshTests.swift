@@ -48,6 +48,8 @@ private final class Phone {
     let account: Account
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     var alerts: [Alert] = []
+    /// Conversations whose alert was withdrawn, or nil for Activity.
+    var resolved: [UUID?] = []
 
     init(_ name: String, shares: Bool = true, saving: Bool = true) throws {
         let keys = ProfileKeys()
@@ -58,6 +60,7 @@ private final class Phone {
             profile: LocalProfile(id: UUID(), card: card), keys: keys,
             vault: try Vault(directory: directory, key: keys.storage), mesh: mesh)
         account.onAlert = { [weak self] in self?.alerts.append($0) }
+        account.onResolved = { [weak self] in self?.resolved.append($0) }
         mesh.run(as: shares ? keys : nil, delegate: shares ? account : nil)
     }
 
@@ -223,6 +226,21 @@ struct PeopleTests {
         #expect(await eventually { theo.account.person(maya.id)?.connection == .ended })
         theo.account.sendText("Anyone?", ephemeral: false, to: maya.id)
         #expect(theo.texts(from: maya).isEmpty)
+    }
+
+    @Test func endingAConnectionWithdrawsItsAlerts() async throws {
+        let (maya, theo) = (try Phone("Maya"), try Phone("Theo"))
+        Air.link(maya, theo)
+        #expect(await meet(maya, theo))
+        #expect(await connect(maya, theo))
+        maya.account.sendText("See you soon", ephemeral: false, to: theo.id)
+        let thread = try #require(theo.account.person(maya.id)?.thread)
+        #expect(await eventually { theo.account.state.unread == [thread] })
+        theo.resolved = []
+        maya.account.endConnection(theo.id)
+        #expect(await eventually { theo.resolved.contains(thread) })
+        #expect(theo.account.state.unread.isEmpty)
+        #expect(theo.texts(from: maya) == ["See you soon"])
     }
 
     @Test func viewOnlyNeedsMutualApproval() async throws {
@@ -520,5 +538,42 @@ struct GroupTests {
         alex.account.ban(zoe, in: id)
         #expect(alex.account.state.groups[id]?.reports.isEmpty == true)
         #expect(alex.account.state.groups[id]?.state.isBanned(zoe.id) == true)
+    }
+
+    @Test func silentReadersLearnOfChanges() async throws {
+        let (alex, theo, zoe) = (try Phone("Alex"), try Phone("Theo"), try Phone("Zoe"))
+        Air.link(alex, theo)
+        #expect(await meet(alex, theo))
+        let id = try alex.account.createGroup(summary(false), allowsRequests: false, image: nil)
+        #expect(await eventually { !theo.account.joinableGroups.isEmpty })
+        #expect(await theo.account.join(try #require(theo.account.joinableGroups.first)) == .joined)
+        // Zoe gets the group from Theo. Alex, the admin, blocked Zoe, so only Theo can pass changes on.
+        alex.account.block(zoe.account.me)
+        alex.port.close(try #require(alex.port.ends.keys.first))
+        Air.link(theo, zoe)
+        #expect(await meet(theo, zoe))
+        theo.account.announceGroups(force: true)
+        #expect(await eventually { !zoe.account.joinableGroups.isEmpty })
+        #expect(await zoe.account.join(try #require(zoe.account.joinableGroups.first)) == .joined)
+        Air.link(alex, theo)
+        #expect(await meet(alex, theo))
+        #expect(try alex.account.edit(id, name: "Sunset Walks", about: "", image: nil))
+        #expect(await eventually { theo.account.state.groups[id]?.summary.name == "Sunset Walks" })
+        #expect(await eventually { zoe.account.state.groups[id]?.summary.name == "Sunset Walks" })
+    }
+
+    @Test func losingAccessWithdrawsUnreadMessages() async throws {
+        let (alex, theo) = (try Phone("Alex"), try Phone("Theo"))
+        Air.link(alex, theo)
+        #expect(await meet(alex, theo))
+        let id = try alex.account.createGroup(summary(false), allowsRequests: false, image: nil)
+        #expect(await eventually { !theo.account.joinableGroups.isEmpty })
+        #expect(await theo.account.join(try #require(theo.account.joinableGroups.first)) == .joined)
+        alex.account.sendText("Welcome", ephemeral: false, to: id)
+        let thread = try #require(theo.account.state.groups[id]?.thread)
+        #expect(await eventually { theo.account.state.unread == [thread] })
+        alex.account.deleteGroup(id)
+        #expect(await eventually { theo.account.state.groups[id]?.standing == .closed })
+        #expect(theo.account.state.unread.isEmpty && theo.resolved.contains(thread))
     }
 }
