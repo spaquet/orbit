@@ -1992,3 +1992,93 @@ label.form {
 .styleBackground img {
   mask-image: radial-gradient(ellipse 38% 61% at 50% 67%, black 75%, transparent 100%);
 }
+
+.author {
+  min-height: 44px;
+  min-width: 44px;
+  align-self: flex-end;
+}
+.ended {
+  text-align: center;
+}
+.ended .heroBtns {
+  margin: 10px auto 0;
+  max-width: 410px;
+}
+.ended button:disabled {
+  opacity: 0.55;
+}
+.device.ipad {
+  width: 1208px;
+}
+.ipad .display {
+  height: 834px;
+}
+.ipad .workspace {
+  flex-direction: column-reverse;
+}
+.ipad .wideBar {
+  padding: 0 12px 4px;
+}
+.device.mac {
+  width: 1294px;
+}
+.mac .display {
+  height: 832px;
+  border-radius: 16px;
+}
+.mac .phone {
+  border-radius: 22px;
+  background: var(--bg);
+  box-shadow:
+    0 16px 42px var(--shadow),
+    0 0 0 1px var(--line);
+}
+.mac .status {
+  justify-content: center;
+  height: 40px;
+}
+.mac .status span,
+.mac .display:after {
+  display: none;
+}
+.mac .status:before {
+  display: block;
+  left: 28px;
+  top: 14px;
+  width: 12px;
+  height: 12px;
+  background: #ff5f57;
+  box-shadow:
+    20px 0 #febc2e,
+    40px 0 #28c840;
+}
+.mac .workspace {
+  flex-direction: row-reverse;
+}
+.mac .wideBar {
+  align-items: flex-start;
+  padding: 12px 0 12px 8px;
+  width: 182px;
+}
+.mac .wideBar .round {
+  bottom: 16px;
+}
+.mac .wideBar .dock {
+  flex-direction: column;
+  width: 100%;
+  background: none;
+  box-shadow: none;
+}
+.mac .wideBar .dock button {
+  justify-content: flex-start;
+  border-radius: 10px;
+}
+.mac .split > .pane {
+  border-radius: 14px;
+}
+@media (max-width: 1050px) {
+  #layout span {
+    display: none;
+  }
+}

@@ -23,6 +23,7 @@ const steps = ["Welcome", "Permissions", "Create profile"];
 const flows = {
   Discovery: ["People", "Profile", "Conversation"],
   Messaging: ["Chats", "Conversation", "Activity"],
+  Moderation: ["Group chat", "Activity", "No longer in group"],
   Groups: ["New group", "Group chat", "Group access"],
   Identity: ["My profiles", "Edit profile", "Activity"],
   Connections: ["Stranger", "Activity", "Chats"],
@@ -104,15 +105,27 @@ const accounts = [
         [true, "Meet by the entrance?", false, "Not delivered"],
         [false, "See you on Sunday!"],
       ],
-      group1: [[false, "The prints are here ✨ https://example.com/photos"]],
+      publicWalk: [[false, "The trail opens at nine.", false, null, 1]],
+      group1: [
+        [false, "The prints are here ✨ https://example.com/photos", false, null, 0],
+        [false, "I’ll pick them up.", false, null, 1],
+      ],
       group: [
-        [false, "Golden hour walk this evening?"],
+        [false, "Golden hour walk this evening?", false, null, 0],
         [true, "Count me in!"],
-        [false, "Meet at the park at 6. 🌅\nhttps://sfrecpark.org/"],
+        [false, "Meet at the park at 6. 🌅\nhttps://sfrecpark.org/", false, null, 1],
       ],
     },
     groups: {
-      group: { name: "Photo Walks", photo: sunset, access: "Private", requests: true, applicant: true },
+      group: {
+        name: "Photo Walks",
+        photo: sunset,
+        access: "Private",
+        requests: true,
+        applicant: true,
+        report: { person: 1, by: 0, reason: "Spam" },
+      },
+      publicWalk: { name: "Trail Notes", photo: sunset, access: "Public" },
       group1: { name: "City Prints", photo: "assets/orbit.png", access: "Public", member: true },
     },
     saved: new Map([
@@ -120,6 +133,7 @@ const accounts = [
       [4, null],
       [5, null],
     ]),
+    ended: new Set(),
     connected: new Set([0, 1]),
     incoming: new Map([
       [3, "Connect"],
@@ -135,11 +149,13 @@ function account() {
     messages: {},
     groups: {},
     saved: new Map(),
+    ended: new Set(),
     connected: new Set(),
     incoming: new Map(),
     unread: new Set(),
   });
 }
+const threads = () => [...account().connected, ...account().ended];
 const groupFor = (d) => account().groups[d.group];
 const livePeer = (i) => sharing && bluetooth && i < 5 && account().peers.includes(i);
 const canSave = (i) => user().saving && i !== 1 && i !== 4;
@@ -149,7 +165,7 @@ const pending = () => (account().pending ??= new Map());
 const hasActivity = () =>
   account().incoming.size ||
   (account().emoji != null && !account().seen) ||
-  Object.values(account().groups).some((g) => g.requests && g.applicant && !g.resolved);
+  Object.values(account().groups).some((g) => visibleReport(g) || (g.requests && g.applicant && !g.resolved));
 const badge = (n) => (n ? '<span class="badge" aria-label="' + n + ' unread">' + n + "</span>" : "");
 const user = () => profiles[current];
 // Keep only escaped text, line breaks and the two supported styles.
@@ -192,7 +208,8 @@ function state(screen) {
   return {
     screen: screen === "Stranger" ? "Profile" : screen,
     id: screen === "Stranger" ? 2 : screen === "Activity" ? (account().emoji ?? 0) : 0,
-    group: Object.keys(account().groups)[0],
+    group:
+      flow === "Moderation" && account().groups.publicWalk ? "publicWalk" : Object.keys(account().groups)[0],
     temp: user()?.temp ?? false,
     tab: 0,
     stack: [],
@@ -231,6 +248,7 @@ const parent = {
   Conversation: "Chats",
   "New group": "Chats",
   "Edit group": "Chats",
+  "No longer in group": "Chats",
   "Group chat": "Chats",
   "Group access": "Chats",
   "Edit profile": "My profiles",
@@ -265,9 +283,11 @@ function person(i, chat = false) {
     msg = list.at(-1),
     live = livePeer(i) && i < 3;
   const label = chat
-    ? msg?.[2]
-      ? "Ephemeral message"
-      : esc(msg?.[1] || "Start a conversation")
+    ? account().ended.has(i)
+      ? "Connection ended"
+      : msg?.[2]
+        ? "Ephemeral message"
+        : esc(msg?.[1] || "Start a conversation")
     : !sharing
       ? "Sharing off"
       : live
@@ -407,8 +427,12 @@ function chats(d) {
         ? sub("Groups") + card(groups.map(([id, g]) => groupRow(g, "group:" + id)).join(""))
         : "") +
         sub("Messages") +
-        card([...a.connected].map((i) => person(i, true)).join("")) +
-        (!groups.length && !a.connected.size
+        card(
+          threads()
+            .map((i) => person(i, true))
+            .join(""),
+        ) +
+        (!groups.length && !threads().length
           ? empty("bubble.left", "No chats yet", "Meet people nearby or create a group.")
           : "") +
         btn("go:New group", icon("plus", 18) + "Create group", "secondary full"),
@@ -420,7 +444,8 @@ function conversation(d, group) {
     a = account(),
     g = groupFor(d);
   if (group && !g) return bar("Group chat") + btn("go:New group", "Create a group", "secondary");
-  if (!group && !a.connected.has(i))
+  const ended = !group && a.ended.has(i);
+  if (!group && !ended && !a.connected.has(i))
     return bar("Messages") + empty("bubble.left", "No conversation", "Select someone from People.");
   const messages = a.messages[i] || [];
   const live = sharing && bluetooth && (group || livePeer(i));
@@ -429,24 +454,52 @@ function conversation(d, group) {
   const pad = layout === "Tabletop" && ["Conversation", "Group chat"].includes(d.screen);
   const feed = messages
     .map((m, j) => {
-      const author = group ? j % 2 : i;
+      const author = group ? m[4] : i;
       if (!m[0] && blocked().has(author)) return "";
       if (m[2]) d.read.add(m);
-      return `<div class="bubbleline ${m[0] ? "out" : ""} ${m[2] ? "temp" : ""}">${m[0] ? "" : group ? ava(author, 28) : peerPhoto(author, 28)}<div class="bubble">${m[2] ? icon("timer", 16) + " " : ""}${messageText(m[1])}</div></div>${m[0] && (m[3] || j === messages.length - 1) ? `<div class="receipt" data-index="${j}">${m[3] || (group ? "Sent" : "Delivered")}${m[3] === "Not delivered" && live ? btn("retry:" + j, "Retry", "text") : ""}</div>` : ""}`;
+      return `<div class="bubbleline ${m[0] ? "out" : ""} ${m[2] ? "temp" : ""}">${m[0] ? "" : group ? btn("author:" + author, ava(author, 32), "author", "Actions for " + portraits[author]) : peerPhoto(author, 28)}<div class="bubble">${m[2] ? icon("timer", 16) + " " : ""}${messageText(m[1])}</div></div>${m[0] && (m[3] || j === messages.length - 1) ? `<div class="receipt" data-index="${j}">${m[3] || (group ? "Sent" : "Delivered")}${m[3] === "Not delivered" && live && !ended ? btn("retry:" + j, "Retry", "text") : ""}</div>` : ""}`;
     })
     .join("");
-  return `<div class="bar">${round("back", "chevron.left", "Back")}${btn(target, (group ? portrait(g, 39) : peerPhoto(i, 39, live)) + `<span class="grow"><b dir="auto">${label}</b><small class="success">${group ? g.access + " group" + (live ? "" : " · Offline") : live ? (i < 3 ? "Direct Bluetooth link" : "Via 1 relay") : "Offline"}</small></span>`, "contact")}${round(group ? target : "privacy", "info.circle", "Conversation info")}</div>
+  const history = `<div class="bar">${round("back", "chevron.left", "Back")}${btn(target, (group ? portrait(g, 39) : peerPhoto(i, 39, live)) + `<span class="grow"><b dir="auto">${label}</b><small class="success">${group ? g.access + " group" + (live ? "" : " · Offline") : live ? (i < 3 ? "Direct Bluetooth link" : "Via 1 relay") : "Offline"}</small></span>`, "contact")}${round(group ? target : "privacy", "info.circle", "Conversation info")}</div>
  <div class="scroll feed"><div class="meta">${icon(group && g.access === "Public" ? "lock.open" : "lock", 14)}${group && g.access === "Public" ? "Public group" : "End-to-end encrypted"}</div>
  ${group ? groupDescription(g) : ""}
  <div class="meta">Today, 9:32 AM</div>${feed}
  ${group ? "" : saveAction(i)}
  ${messages.some((m) => m[2]) ? '<div class="meta">' + icon("timer", 15) + "Ephemeral messages disappear when you leave.</div>" : ""}</div>
- <div class="composeArea">${btn("mode", icon(d.temp ? "timer" : "calendar", 16) + (d.temp ? "Ephemeral" : "Standard") + icon("chevron.down", 12), "mode " + (d.temp ? "on" : ""))}
- ${d.temp ? hint("Unread messages expire 24 hours after sending. Screenshots are possible.") : ""}<div class="composer"><div class="entry">${pad ? `<textarea aria-label="Message" data-key="draft" placeholder="${live ? "Message" : "Unavailable offline"}" ${live ? "" : "disabled"}>${esc(d.drafts[i] || "")}</textarea>` : `<input aria-label="Message" data-key="draft" value="${esc(d.drafts[i] || "")}" placeholder="${live ? "Message" : "Unavailable offline"}" ${live ? "" : "disabled"}>`}<button data-act="send" aria-label="Send message" class="cta" ${live ? "" : "disabled"}>${icon("arrow.up", 20)}</button></div></div></div>`;
+ `;
+  if (ended)
+    return (
+      history +
+      `<div class="composeArea ended"><strong>Connection ended</strong><div class="heroBtns">${pending().has(i) ? hint("Request sent") : live ? btn("connect", "Connect", "cta") : '<button class="secondary" disabled>Connect</button>'}${btn("deleteChat", "Delete chat", "secondary danger")}</div></div>`
+    );
+  return (
+    history +
+    `<div class="composeArea">${btn("mode", icon(d.temp ? "timer" : "calendar", 16) + (d.temp ? "Ephemeral" : "Standard") + icon("chevron.down", 12), "mode " + (d.temp ? "on" : ""))}
+ ${d.temp ? hint("Unread messages expire 24 hours after sending. Screenshots are possible.") : ""}<div class="composer"><div class="entry">${pad ? `<textarea aria-label="Message" data-key="draft" placeholder="${live ? "Message" : "Unavailable offline"}" ${live ? "" : "disabled"}>${esc(d.drafts[i] || "")}</textarea>` : `<input aria-label="Message" data-key="draft" value="${esc(d.drafts[i] || "")}" placeholder="${live ? "Message" : "Unavailable offline"}" ${live ? "" : "disabled"}>`}<button data-act="send" aria-label="Send message" class="cta" ${live ? "" : "disabled"}>${icon("arrow.up", 20)}</button></div></div></div>`
+  );
+}
+function visibleReport(g) {
+  return !g.member && g.report && !blocked().has(g.report.by) && !blocked().has(g.report.person);
+}
+function reportCard(g, key) {
+  const { by, person, reason } = g.report;
+  return (
+    sub("Group report") +
+    card(
+      groupRow(g, "access:" + key) +
+        row("person.crop.circle", "Reported person", portraits[person]) +
+        row("person.2", "Reported by", portraits[by]) +
+        row("bell", "Reason", reason) +
+        `<div class="heroBtns">${btn("dismiss:" + key, "Dismiss", "secondary")}${btn("reviewBan:" + key, "Ban", "secondary danger")}</div>`,
+    )
+  );
 }
 function activity() {
   const a = account();
   const items =
+    Object.entries(a.groups)
+      .map(([key, g]) => (visibleReport(g) ? reportCard(g, key) : ""))
+      .join("") +
     (a.emoji != null
       ? card(
           btn(
@@ -657,17 +710,23 @@ function access(d) {
   const g = groupFor(d);
   if (!g) return bar("Group access") + btn("go:New group", "Create a group", "secondary");
   const privacy = card(
-    btn("members", icon("person.2") + "Members" + chevron(), "row") +
+    (g.access === "Private" ? btn("members", icon("person.2") + "Members" + chevron(), "row") : "") +
+      (!g.member ? btn("banned", icon("lock") + "Banned people" + chevron(), "row") : "") +
       btn("groupPrivacy", icon("lock") + "Message privacy" + chevron(), "row"),
   );
-  if (g.member) return bar("Group access") + scroll(groupHeader(g, " · Member") + privacy);
+  const leave =
+    g.access === "Public"
+      ? hint("Anyone nearby can read messages and see who posts.") +
+        btn("leave", "Leave group", "danger text full")
+      : "";
+  if (g.member) return bar("Group access") + scroll(groupHeader(g, " · Member") + privacy + leave);
   return (
     bar("Group access", btn("go:Edit group", "Edit", "text")) +
     scroll(
       groupHeader(g, " · You’re an admin") +
         privacy +
         (g.access === "Public"
-          ? hint("Anyone on the mesh can join and read messages.")
+          ? leave
           : card(
               btn("invite", icon("qrcode") + "Invite in person", "row") +
                 toggle("Allow requests", "allow", g.requests),
@@ -678,7 +737,7 @@ function access(d) {
     )
   );
 }
-const expanded = () => layout === "Unfolded" || layout === "Tabletop";
+const expanded = () => !["Overview", "Folded"].includes(layout);
 let demoSession;
 function walkthrough() {
   demoSession ??= {
@@ -837,7 +896,11 @@ const confirmations = {
     "Remove contact",
     "This erases the saved profile, meeting details, connection and chat on this device. You can’t recover them from a backup.",
   ],
-  end: ["End connection", "You’ll need to connect again to chat. Any saved contact stays in People Met."],
+  end: [
+    "End connection",
+    "You’ll need to connect again to chat. You can still read this chat until its messages expire. Any saved contact stays in People Met.",
+  ],
+  deleteChat: ["Delete chat", "This erases the chat on this device. The other person's copy stays."],
   block: [
     "Block",
     "This ends the connection and hides this person for this profile. They won’t be notified.",
@@ -847,7 +910,12 @@ const confirmations = {
     "This permanently deletes this profile, its contacts, chats, groups and keys. There’s no backup and you can’t recover it. Copies on other devices remain.",
   ],
   leave: ["Leave group", "You’ll lose access to future messages."],
-  kick: ["Remove member", "This person will lose access to future messages."],
+  kick: ["Remove member", "This person will lose access to future messages. They can ask to join again."],
+  ban: [
+    "Ban",
+    "This person can't post, request access or rejoin until an admin lifts the ban. They could return with a new profile.",
+  ],
+  deleteGroup: ["Delete group", "This permanently deletes the group. You can’t undo this."],
   promote: ["Make admin", "This person will be able to manage group settings and members."],
 };
 function members(g) {
@@ -857,6 +925,42 @@ function members(g) {
   ]);
 }
 
+const reportReasons = ["Spam", "Harassment", "Inappropriate content", "Other"];
+const bans = (g) => (g.bans ??= new Set());
+const lastAdmin = (g) => !g.member && !members(g).some((m) => m.admin);
+function successors(key) {
+  const group = account().groups[key];
+  const posted = new Set(
+    account()
+      .messages[key]?.filter((m) => !m[0])
+      .map((m) => m[4]),
+  );
+  return members(group).filter(
+    (m) => !blocked().has(m.id) && (group.access === "Private" || (posted.has(m.id) && livePeer(m.id))),
+  );
+}
+function eligibleAdmins(g, person) {
+  return members(g).filter((m) => m.admin && m.id !== person && livePeer(m.id));
+}
+function authorActions(d, g) {
+  const id = d.member,
+    member = members(g).find((m) => m.id === id);
+  const info = livePeer(id) || account().saved.has(id) ? btn("person:" + id, "View profile", "row text") : "";
+  const actions =
+    g.member || bans(g).has(id)
+      ? ""
+      : (member && !member.admin ? btn("promote", "Make admin", "row text") : "") +
+        (member && g.access === "Private" ? btn("kick", "Remove member", "row danger") : "") +
+        btn("ban", "Ban", "row danger");
+  return (
+    peerPhoto(id, 64) +
+    "<h3>" +
+    portraits[id] +
+    "</h3>" +
+    (member?.admin ? hint("Admin") : "") +
+    card(info + btn("report", "Report", "row text") + actions)
+  );
+}
 function photoStylePicker(candidate) {
   const styles = ["Original", "Animation", "Illustration", "Sketch"];
   return `<div class="photoStyles" role="group" aria-label="Style with Apple Intelligence">
@@ -879,19 +983,25 @@ function sheet(d) {
     i = d.id;
   if (confirmations[a]) {
     const [label, copy] = confirmations[a];
-    const who = a === "deleteProfile" ? esc(user().name) : a === "leave" ? "" : portraits[d.member ?? i];
+    const who =
+      a === "deleteProfile"
+        ? esc(user().name)
+        : ["leave", "deleteGroup"].includes(a)
+          ? ""
+          : portraits[d.member ?? i];
     t = label;
     body =
-      (["leave", "kick", "promote"].includes(a) ? groupHeader(g) : "") +
+      (["leave", "kick", "promote", "ban", "deleteGroup"].includes(a) ? groupHeader(g) : "") +
       "<h3>" +
       who +
       "</h3>" +
-      hint(copy) +
+      hint(copy + (a === "ban" && g.access === "Public" ? " They can still read messages." : "")) +
       btn("confirmAction:" + a, label, "secondary full " + (a === "promote" ? "" : "danger")) +
       btn("close", "Cancel", "text full");
   } else
     switch (a) {
       case "members":
+        if (g.access !== "Private") return "";
         t = "Members";
         body =
           groupHeader(g) +
@@ -903,24 +1013,113 @@ function sheet(d) {
                   const info =
                     ava(m.id) +
                     `<span class="grow">${portraits[m.id]}</span><small>${m.admin ? "Admin" : "Member"}</small>`;
-                  return g.member
-                    ? '<div class="row">' + info + "</div>"
-                    : btn("member:" + m.id, info + chevron(), "row");
+                  return btn("member:" + m.id, info + chevron(), "row");
                 })
                 .join(""),
           ) +
           btn("leave", "Leave group", "danger text full");
         break;
       case "member":
-        t = "Manage member";
+        t = d.fromMembers ? "Member actions" : "Author actions";
+        body = authorActions(d, g);
+        break;
+      case "report":
+        t = "Report";
         body =
           "<h3>" +
           portraits[d.member] +
           "</h3>" +
-          (!members(g).find((m) => m.id === d.member)?.admin
-            ? btn("promote", "Make admin", "text full")
+          hint(
+            "Admins will see your name, this person and the reason. Messages aren't included. This person won't be told.",
+          ) +
+          (members(g).some((m) => m.id === d.member && m.admin)
+            ? hint("Only other admins receive this report.")
             : "") +
-          btn("kick", "Remove member", "danger text full");
+          card(
+            reportReasons
+              .map(
+                (reason) =>
+                  `<label class="row"><input type="radio" name="reason-${devices.indexOf(d)}" data-key="reason" value="${reason}" ${d.reason === reason ? "checked" : ""}>${reason}</label>`,
+              )
+              .join(""),
+          ) +
+          (d.reason
+            ? btn("sendReport", "Send report", "cta full")
+            : '<button class="cta full" disabled>Send report</button>');
+        break;
+      case "sendingReport":
+      case "sentReport":
+      case "failedReport":
+        t = "Report";
+        body =
+          '<div role="status">' +
+          hint(
+            a === "sendingReport"
+              ? "Sending…"
+              : a === "sentReport"
+                ? "Sent"
+                : "No admin is nearby. Your report wasn't sent.",
+          ) +
+          "</div>" +
+          (a === "failedReport" ? btn("block", "Block", "secondary danger full") : "") +
+          (a === "sendingReport" ? "" : btn("close", "Done", "text full"));
+        break;
+      case "banned":
+        t = "Banned people";
+        body =
+          groupHeader(g) +
+          hint("Lifting a ban doesn't add them back to the group.") +
+          (bans(g).size
+            ? card(
+                [...bans(g)]
+                  .map((id) =>
+                    btn(
+                      "lift:" + id,
+                      `<span class="grow">${portraits[id]}</span><span class="text">Lift ban</span>`,
+                      "row",
+                    ),
+                  )
+                  .join(""),
+              )
+            : hint("No banned people."));
+        break;
+      case "successor": {
+        t = "Choose a new admin";
+        const candidates = successors(d.group);
+        body =
+          groupHeader(g) +
+          hint(
+            d.deleting
+              ? "You’re the last admin. Choose someone before deleting your profile or delete anyway."
+              : "You’re the last admin. Choose someone to take over before you leave.",
+          ) +
+          (candidates.length
+            ? card(
+                candidates
+                  .map((m) =>
+                    btn("transfer:" + m.id, peerPhoto(m.id, 40) + portraits[m.id] + chevron(), "row"),
+                  )
+                  .join(""),
+              )
+            : hint(
+                g.access === "Private"
+                  ? "No other members are available."
+                  : "No reachable posters are available.",
+              ) + btn("deleteGroup", "Delete group", "danger secondary full")) +
+          (d.deleting ? btn("deleteAnyway", "Delete anyway", "danger text full") : "");
+        break;
+      }
+      case "waiting":
+        t = "Waiting for confirmation";
+        body =
+          groupHeader(g) +
+          peerPhoto(d.member, 56) +
+          "<h3>" +
+          portraits[d.member] +
+          "</h3>" +
+          hint("You'll leave once their phone confirms.") +
+          (d.deleting ? btn("deleteAnyway", "Delete anyway", "danger text full") : "") +
+          btn("close", "Cancel", "text full");
         break;
       case "blocked":
         t = "Blocked people";
@@ -1002,7 +1201,10 @@ function sheet(d) {
         body =
           card(toggle("Local alerts", "notices", notices)) +
           hint("Generic alerts keep names and messages private. Unread items stay in Orbit.") +
-          card(row("bell", "Orbit", "New interaction"));
+          card(
+            row("bell", "Orbit", "New interaction") +
+              (Object.values(acc.groups).some(visibleReport) ? row("bell", "Orbit", "New group report") : ""),
+          );
         break;
       case "groupPrivacy":
       case "privacy":
@@ -1129,6 +1331,14 @@ function content(s, d) {
       return chats(d);
     case "Conversation":
       return conversation(d, false);
+    case "No longer in group":
+      return (
+        bar("Group chat") +
+        scroll(
+          empty("lock", "You no longer have access to this group.", "") +
+            btn("go:Chats", "Back to Chats", "secondary full"),
+        )
+      );
     case "Group chat":
       return conversation(d, true);
     case "Activity":
@@ -1164,9 +1374,9 @@ function wide(d) {
   let detail = s;
   if (s === "People" || s === "Activity")
     detail = account().peers.length && (s === "Activity" || sharing || d.tab === 2) ? "Profile" : "";
-  if (s === "Chats") detail = account().connected.size ? "Conversation" : groupFor(d) ? "Group chat" : "";
+  if (s === "Chats") detail = threads().length ? "Conversation" : groupFor(d) ? "Group chat" : "";
   if (s === "My profiles") detail = "My preview";
-  const focusMode = d.expanded && layout === "Unfolded" && !alias.includes(s) && !edit;
+  const focusMode = d.expanded && expanded() && layout !== "Tabletop" && !alias.includes(s) && !edit;
   const composing = layout === "Tabletop" && ["Conversation", "Group chat"].includes(s);
   const primary =
     focusMode || composing ? "" : edit ? pane(s, d) : group ? pane("Group chat", d) : pane(section, d);
@@ -1178,7 +1388,7 @@ function wide(d) {
         ? pane(detail, d, "detail")
         : `<div class="pane">${empty("person.2", "No selection", "Select someone or a conversation.")}</div>`;
   const expandButton =
-    layout === "Unfolded" && !edit && !alias.includes(s)
+    expanded() && layout !== "Tabletop" && !edit && !alias.includes(s)
       ? round(
           "expand",
           focusMode ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right",
@@ -1207,7 +1417,7 @@ function device(d, j) {
         .map((v) => `<option ${s === v ? "selected" : ""}>${v}</option>`)
         .join("")}</select>${icon("chevron.down", 15)}</label>`;
   return `<article class="device ${layout.toLowerCase()} ${expanded() ? "duo" : ""}" data-j="${j}"><div class="phone"><div class="display">
-    <div class="status">9:41<span>${icon("cellularbars", 17)}${icon("wifi", 17)}${icon("battery.100percent", 23)}</span></div>
+    <div class="status">${layout === "Mac" ? "Orbit" : "9:41"}<span>${icon("cellularbars", 17)}${icon("wifi", 17)}${icon("battery.100percent", 23)}</span></div>
     <div class="panes" ${d.modal ? "inert" : ""}>${body}</div>${sheet(d)}</div></div>${caption}</article>`;
 }
 function setup() {
@@ -1228,11 +1438,21 @@ function setup() {
       ),
     )
     .join("");
-  $("#layout").innerHTML = ["Overview", "Folded", "Unfolded", "Tabletop"]
+  $("#layout").innerHTML = ["Overview", "Folded", "Unfolded", "Tabletop", "iPad", "Mac"]
     .map((x, i) =>
       btn(
         "layout:" + x,
-        icon(["rectangle.split.3x1", "iphone", "rectangle.split.2x1", "rectangle.split.1x2"][i], 16) +
+        icon(
+          [
+            "rectangle.split.3x1",
+            "iphone",
+            "rectangle.split.2x1",
+            "rectangle.split.1x2",
+            "ipad",
+            "macwindow",
+          ][i],
+          16,
+        ) +
           "<span>" +
           x +
           "</span>",
@@ -1266,9 +1486,14 @@ function setup() {
 }
 function size() {
   const n = layout === "Overview" && innerWidth > 760 ? devices.length : 1;
-  const [w, h] = { Folded: [480, 692], Unfolded: [965, 683], Tabletop: [683, 965], Overview: [390, 823] }[
-    layout
-  ];
+  const [w, h] = {
+    iPad: [1208, 848],
+    Mac: [1294, 846],
+    Folded: [480, 692],
+    Unfolded: [965, 683],
+    Tabletop: [683, 965],
+    Overview: [390, 823],
+  }[layout];
   const z = Math.min(
     1.2,
     (innerWidth - (n === 3 ? innerWidth * 0.13 : 24)) / w / n,
@@ -1364,7 +1589,7 @@ function go(d, s, push = true) {
     s = "Profile";
     d.id = 2;
   }
-  if (s === "Chats" && !account().connected.has(d.id)) d.id = [...account().connected][0] ?? 0;
+  if (s === "Chats" && !threads().includes(d.id)) d.id = threads()[0] ?? 0;
   if (s === "Activity") d.id = account().emoji ?? 0;
   d.screen = s;
   d.expanded = false;
@@ -1375,6 +1600,7 @@ function go(d, s, push = true) {
   d.temp = user().temp;
   if (s === "Activity") account().seen = true;
   delete d.member;
+  delete d.deleting;
 }
 function changeUser(index) {
   devices.forEach(consume);
@@ -1392,7 +1618,11 @@ function stopSharing() {
   for (const messages of Object.values(account().messages)) {
     for (const m of messages) if (m[3] === "Sending…") m[3] = "Not delivered";
   }
-  for (const device of devices) if (device.modal === "emoji") device.modal = "";
+  for (const device of devices) {
+    if (device.modal === "emoji") device.modal = "";
+    if (device.modal === "sendingReport") device.modal = "failedReport";
+    if (device.modal === "waiting") device.modal = "successor";
+  }
 }
 let nextGroup = 2;
 function openNewGroup(d, group) {
@@ -1406,51 +1636,105 @@ function endConnection(i) {
   a.incoming.delete(i);
   pending().delete(i);
   a.unread.delete(i);
-  if (!a.saved.has(i)) delete a.messages[i];
+  for (const m of a.messages[i] || []) if (m[3] === "Sending…") m[3] = "Not delivered";
   for (const device of devices) {
     delete device.drafts[i];
     if (device.id === i) device.modal = "";
   }
 }
+function deleteProfile() {
+  devices.forEach(consume);
+  stopSharing();
+  profiles.splice(current, 1);
+  accounts.splice(current, 1);
+  if (profiles.length) showAccount(0);
+  else walkthrough();
+}
+function continueDeletion(d) {
+  const remaining = Object.keys(account().groups).find((key) => lastAdmin(account().groups[key]));
+  if (!remaining) return deleteProfile();
+  d.deleting = true;
+  d.group = remaining;
+  d.modal = "successor";
+}
+function leaveGroup(key) {
+  const a = account();
+  delete a.groups[key];
+  delete a.messages[key];
+  a.unread.delete(key);
+  for (const device of devices) {
+    delete device.drafts[key];
+    if (device.group !== key) continue;
+    device.group = Object.keys(a.groups)[0];
+    if (["Group chat", "Group access", "Edit group"].includes(device.screen)) go(device, "Chats", false);
+    device.modal = "";
+  }
+}
+// A simulated reply belongs only to the visible request in this profile and group.
+function afterReply(d, modal, complete) {
+  const owner = account(),
+    group = groupFor(d),
+    request = {};
+  d.request = request;
+  d.modal = modal;
+  setTimeout(() => {
+    if (
+      !devices.includes(d) ||
+      account() !== owner ||
+      groupFor(d) !== group ||
+      d.request !== request ||
+      d.modal !== modal
+    )
+      return;
+    complete();
+    render();
+  }, 1400);
+}
 function confirmAction(d, action) {
-  const i = d.id,
+  const i = action === "block" ? (d.member ?? d.id) : d.id,
     a = account(),
     g = groupFor(d);
   d.modal = "";
-  if (action === "deleteProfile") {
-    devices.forEach(consume);
-    stopSharing();
-    profiles.splice(current, 1);
-    accounts.splice(current, 1);
-    if (!profiles.length) {
-      current = 0;
-      sharing = false;
-      walkthrough();
-    } else {
-      showAccount(0);
+  if (action === "deleteProfile") return continueDeletion(d);
+  if (action === "leave" || action === "deleteGroup") {
+    if (!g) return;
+    if (action === "leave" && lastAdmin(g)) {
+      d.modal = "successor";
+      return;
     }
-  } else if (action === "leave") {
-    delete a.groups[d.group];
-    delete a.messages[d.group];
-    a.unread.delete(d.group);
-    for (const device of devices) {
-      delete device.drafts[d.group];
-      if (device.group === d.group) {
-        device.group = Object.keys(a.groups)[0];
-        if (["Group chat", "Group access", "Edit group"].includes(device.screen)) go(device, "Chats", false);
-        device.modal = "";
+    if (action === "deleteGroup" && (!lastAdmin(g) || successors(d.group).length)) return;
+    leaveGroup(d.group);
+    if (d.deleting) continueDeletion(d);
+  } else if (["ban", "kick", "promote"].includes(action)) {
+    if (!g || g.member || (action === "kick" && g.access !== "Private")) return;
+    const id = d.member;
+    if (action === "promote") {
+      const member = members(g).find((m) => m.id === id);
+      if (member) member.admin = true;
+    } else {
+      g.members = members(g).filter((m) => m.id !== id);
+      if (action === "ban") {
+        bans(g).add(id);
+        if (g.report?.person === id) delete g.report;
+        if (id === 2) g.applicant = false;
       }
     }
-  } else if (action === "kick" || action === "promote") {
-    if (!g || g.member) return;
-    if (action === "kick") g.members = members(g).filter((m) => m.id !== d.member);
-    else {
-      const member = members(g).find((m) => m.id === d.member);
-      if (member) member.admin = true;
+    for (const device of devices) {
+      if (device.group === d.group && device.member === id) {
+        device.modal = "";
+        delete device.member;
+      }
     }
-    d.modal = "members";
+    if (d.fromMembers && g.access === "Private") d.modal = "members";
+  } else if (action === "deleteChat") {
+    if (!a.ended.delete(i)) return;
+    delete a.messages[i];
+    a.unread.delete(i);
+    go(d, "Chats", false);
   } else {
     endConnection(i);
+    if (action === "end") a.ended.add(i);
+    else a.ended.delete(i);
     if (action === "remove") {
       delete a.messages[i];
       a.saved.delete(i);
@@ -1526,6 +1810,7 @@ function act(action, j) {
       if (a === "approve") {
         if (!livePeer(id)) return toast(j, "Unavailable offline");
         if (type === "Connect") {
+          acc.ended.delete(id);
           acc.connected.add(id);
           note = "Connected · You can now chat";
         } else if (acc.connected.has(id)) {
@@ -1554,11 +1839,60 @@ function act(action, j) {
       if (meetingAllowed(i) && acc.saved.has(i)) acc.saved.set(i, d.place.trim());
       d.modal = "";
       break;
+    case "author":
     case "member":
-      if (!g.member) {
-        d.member = +v;
-        d.modal = "member";
+      d.fromMembers = d.modal === "members";
+      d.member = +v;
+      d.reason = "";
+      d.modal = "member";
+      break;
+
+    case "sendReport": {
+      if (!reportReasons.includes(d.reason) || !g) return;
+      const admins = eligibleAdmins(g, d.member);
+      afterReply(d, "sendingReport", () => {
+        d.modal = admins.some((m) => eligibleAdmins(g, d.member).includes(m)) ? "sentReport" : "failedReport";
+        delete d.reason;
+      });
+      break;
+    }
+    case "reviewBan":
+    case "dismiss": {
+      const target = acc.groups[v];
+      if (!target || !visibleReport(target)) return;
+      if (a === "dismiss") delete target.report;
+      else {
+        d.group = v;
+        d.member = target.report.person;
+        d.fromMembers = false;
+        d.modal = "ban";
       }
+      break;
+    }
+    case "lift":
+      if (g && !g.member) bans(g).delete(+v);
+      break;
+    case "leave":
+      d.deleting = false;
+      d.modal = lastAdmin(g) ? "successor" : "leave";
+      break;
+    case "transfer": {
+      const candidate = successors(d.group).find((m) => m.id === +v);
+      if (!candidate || !lastAdmin(g)) return;
+      d.member = candidate.id;
+      afterReply(d, "waiting", () => {
+        if (!livePeer(candidate.id) || !members(g).includes(candidate)) {
+          d.modal = "successor";
+          return;
+        }
+        candidate.admin = true;
+        leaveGroup(d.group);
+        if (d.deleting) continueDeletion(d);
+      });
+      break;
+    }
+    case "deleteAnyway":
+      if (d.deleting) deleteProfile();
       break;
     case "confirmAction":
       confirmAction(d, v);
@@ -1626,6 +1960,8 @@ function act(action, j) {
       d.query = "";
       break;
     case "close":
+      delete d.deleting;
+      delete d.reason;
       delete d.candidate;
       delete d.member;
       d.modal = "";
@@ -1655,7 +1991,7 @@ function act(action, j) {
     case "retry":
     case "send": {
       const group =
-        ["Group chat", "Group access"].includes(d.screen) || (d.screen === "Chats" && !acc.connected.size);
+        ["Group chat", "Group access"].includes(d.screen) || (d.screen === "Chats" && !threads().length);
       const id = group ? d.group : i;
       if (!sharing || !bluetooth || !(group ? g : livePeer(i) && acc.connected.has(i))) return;
       const list = (acc.messages[id] ??= []);
@@ -1738,7 +2074,7 @@ function act(action, j) {
     case "approveGroup":
     case "denyGroup": {
       const target = acc.groups[v];
-      if (!target?.requests || target.member || target.resolved) return;
+      if (!target?.requests || target.member || target.resolved || bans(target).has(2)) return;
       target.resolved = a === "approveGroup" ? "Approved" : "Declined";
       if (a === "approveGroup") members(target).push({ id: 2, admin: false });
       break;
@@ -1869,6 +2205,9 @@ document.addEventListener("input", (e) => {
     case "share":
       d.share = el.checked;
       return;
+    case "reason":
+      d.reason = el.value;
+      break;
     case "place":
       d.place = el.value;
       return;

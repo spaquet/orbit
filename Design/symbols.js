@@ -1,5 +1,7 @@
 // Web-only sketches. Use Image(systemName:) with the dictionary key on iOS.
 const paths = {
+  ipad: "M5 2h14q2 0 2 2v16q0 2-2 2H5q-2 0-2-2V4q0-2 2-2Zm5 17h4",
+  macwindow: "M3 4h18q1 0 1 1v14q0 1-1 1H3q-1 0-1-1V5q0-1 1-1Zm-1 5h20M5 6.5h.1m2.4 0h.1m2.4 0h.1",
   "arrow.up.left.and.arrow.down.right": "M4 11V4h7M4 4l6 6m10 3v7h-7m7 0-6-6",
   "rectangle.split.1x2": "M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2ZM2 12h20",
   bold: "M6 3h7a4.5 4.5 0 0 1 0 9H6Zm0 9h8a4.5 4.5 0 0 1 0 9H6ZM8 3v18",

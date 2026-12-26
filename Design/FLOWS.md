@@ -27,11 +27,11 @@ The sender and recipient examples are separate fixtures. Connect with Sofia to s
 
 | Path | Result |
 | --- | --- |
-| Profile → ⓘ or Contact actions → End connection | Confirm to revoke chat access. A saved profile remains in People Met. |
+| Profile → ⓘ or Contact actions → End connection | Confirm to stop sending. The chat remains readable until its messages expire, even for an unsaved connection. A saved profile remains in People Met. |
 | Contact actions → Remove contact | Confirm to erase the saved contact, meeting details, connection and chat on this device. A reachable person can reappear as New. |
 | Contact actions → Block | Confirm to end the connection and hide the person and their interactions silently for this local profile. |
 | Profile tab → My profiles → Blocked people → Unblock | Removes this profile’s block. Chat requires a new connection. Switch profiles to check isolation. |
-| My profiles → Edit profile → Delete my profile | Confirm irreversible deletion of the profile, contacts, chats, groups and keys. No backup recovery. Other people’s copies remain. Cancel preserves the draft. |
+| My profiles → Edit profile → Delete my profile | Confirm irreversible deletion of the profile, contacts, chats, groups and keys. No backup recovery. Other people’s copies remain. Cancel preserves the draft. See [last admin](#last-admin) for groups that need a successor. |
 
 ## Onboarding and Identity
 
@@ -49,7 +49,10 @@ The sender and recipient examples are separate fixtures. Connect with Sofia to s
 
 | Path | Behavior |
 | --- | --- |
-| Chats → Messages or compose icon → New conversation | Only approved connections, including unsaved Theo. An offline conversation can be read with sending disabled. Tap the conversation header to return to the profile. |
+| Chats → compose icon → New conversation | Only approved connections, including unsaved Theo. Tap the conversation header to open the profile. |
+| Chats → Theo → header → Contact actions → End connection | After confirmation, return to Chats. The row reads **Connection ended**. Saved Maya follows the same flow. Normal expiry still applies. |
+| Ended thread → Connect | The composer and retry controls are gone. Connect requires reachability and shows Request sent. Only renewed approval restores sending, with any remaining history. |
+| Ended thread → Delete chat | Confirm to erase this chat on this device. The other person’s copy and any saved contact remain. Cancel keeps the read-only thread. |
 | Chats → Theo | The sample failed message shows **Not delivered → Retry → Sending… → Delivered**. Retry is explicit and requires a live route. In the app only a recipient acknowledgment establishes delivery. A group send displays Sent. No offline queue or automatic resend on reconnection. |
 | Chats and Activity tabs | Counts identify unread threads. The Activity dot signals new interactions or outstanding requests. Open Theo or City Prints to clear its badge. Pending requests remain actionable even with notifications off. |
 | Composer → Standard or Ephemeral | Override the profile default for one send. The next message starts from the default. Ephemeral previews hide the text. |
@@ -66,9 +69,30 @@ An alert, concealed view or offscreen message never counts as a read. Leaving th
 | --- | --- |
 | Chats → Create group → Public or Private | Choose a name and image. Public groups allow a short description. Private groups offer access requests. Review visibility before creating. |
 | Chats → QR icon → Join a group | Review Sunset Club and join, or request Weekend Walks access. Simulate scan illustrates in-person admission. Native QR verifies the invitation and direct Bluetooth completes admission. |
-| Group chat → header or ⓘ → Group access | Members and admins see Members and Message privacy. In Photo Walks, admins can Edit, Invite in person, toggle Allow requests, and approve or decline applicants here or in Activity. |
-| Group access → Members → person | Admins can confirm Make admin or Remove member. Compare City Prints for the ordinary member view. Membership alone grants no direct chat access. |
-| Members → Leave group | Confirm to exit this group. Other threads remain. Leaving or removal revokes future access. |
+| Group chat → header or ⓘ → Group access | Everyone in the group has Message privacy. Admins also have Edit and Banned people. Photo Walks admins can Invite in person, toggle Allow requests and review applicants here or in Activity. |
+| Private group → Group access → Members | Tap a person for actions, or choose Leave group. Compare Photo Walks as admin with Weekend Walks after a simulated scan as a member. |
+| Public group → Group access | No member list or count, even for admins. Anyone can see who posts. Leave group is here. Compare Trail Notes as admin with City Prints as a member. |
+
+### Moderation
+
+Open **Moderation** to see the public admin chat, Activity and a revoked-access example. Each group and its reports, bans and roles belong to the active profile. Switch to River to check separation.
+
+| Screen and control | Behavior |
+| --- | --- |
+| Group chat → incoming author portrait | Anyone can Report and can View profile if reachable or saved. Admins can Make admin or Ban. Private admins can also Remove member. Public groups initiate participant actions only from a post. Private groups offer the same actions through Members. Group access alone never enables direct chat. |
+| Report → reason → Send report | Select one of Spam, Harassment, Inappropriate content or Other. No free text or message content. Eligible admins see the reporter, person and reason. The person receives no notice. When reporting an admin, only other admins receive it. |
+| City Prints → Theo → Report | Sending → Sent while Maya is reachable. Try reporting Maya, the only admin, to see the failed state and Block. No report is queued. Blocking applies to the local profile across Orbit. |
+| Activity → Group report | The Photo Walks example names Theo, the reason and Maya as reporter. Dismiss clears it. Ban requires confirmation before resolution. The bell shows the generic **New group report** alert. Other admins clear resolved reports when reachable. |
+| Admin → Remove member or Ban | Removal allows another request. Ban also revokes admin privileges and prevents posting, requests, invitations and rejoining for this profile in this group. A different profile could return. Public messages remain readable. |
+| Group access → Banned people → Lift ban | Only admins see this list. Lifting a ban allows a future join without restoring membership or roles. The list shows an empty state after the last ban is lifted. |
+| No longer in group | The affected person sees “You no longer have access to this group.” No composer, admin name, report details or reason. |
+
+### Last admin
+
+1. Start with **Leave group** in Photo Walks → Members or Trail Notes → Group access. A member or an admin with another admin present confirms leaving normally.
+2. The only admin chooses a successor from private members or reachable public posters. In Trail Notes only Theo has posted. **Waiting for confirmation** keeps access until the selected phone confirms. The prototype simulates the reply for a reachable candidate.
+3. With nobody to choose, **Delete group** requires separate irreversible confirmation. Create a new empty group to try this path.
+4. **Edit profile → Delete my profile** presents the same succession flow for each group where this profile is the only admin. **Delete anyway** permits profile deletion without waiting for a successor. A completed handoff or confirmed group deletion takes effect immediately.
 
 ## Device states
 
@@ -79,8 +103,6 @@ An alert, concealed view or offscreen message never counts as a read. Leaving th
 | Bluetooth | Compare Bluetooth off and Access denied. Open Settings shows the corresponding simulated remedy. Return to People and explicitly enable sharing if hidden. Declining Bluetooth during setup also reaches this recovery path. |
 | Identity → My profiles → Bluetooth mesh or Notifications | Check link status and relay explanation, or review generic local alert copy. Activity and unread items remain available independently of alert permission. |
 
-## Prototype limits and policy questions
+## Prototype limits
 
-The viewer uses local sample data, simulated image effects, device states and delivery receipts. It does not perform authentication, observe capture, use Bluetooth, enforce retention clocks or implement secure deletion. The covers are dedicated previews. Browser layout switches do not verify physical folds.
-
-The examples do not settle the last-admin succession policy or history retention after ending a connection alone. Keep those implementation decisions separate from the explicit deletion rules for removing a contact.
+The viewer uses local sample data, simulated image effects, device states and delivery receipts. It does not perform authentication, observe capture, use Bluetooth, enforce retention clocks or implement secure deletion. Reports, successor confirmations and revoked access are simulated using separate examples. The covers are dedicated previews. Browser layout switches do not verify physical folds.

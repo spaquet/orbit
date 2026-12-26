@@ -37,20 +37,23 @@ Use the flow selector at the top left. Each device is interactive. Select the ca
 | Connections | Try Connect and Save on Sofia’s profile, then review Eli’s connection request and Theo’s save request in Activity. |
 | App lock, Privacy, Bluetooth | Compare lock and recovery states, capture covers and Settings paths. |
 | Messaging | Try a web link in a direct or group chat. Confirm the destination to open it in a browser. Change the message lifetime above the composer. Send a message, then leave the chat and return. Check interactions in Activity. |
+| Moderation | Tap an author in Trail Notes, review a Photo Walks report in Activity and compare the revoked-access screen. |
 | Groups | Choose public or private, toggle access requests, open Message privacy, review an applicant and inspect the in-person invitation sheet. |
 | Identity | Try the Bold, Italic and Emoji buttons in a bio, choose a sample portrait, change meeting privacy and switch profiles. Switching stops sharing. |
 | Onboarding | Try both permission outcomes and switch layouts while composing your bio. |
 
-## Duo previews
+## Layout previews
 
 - **Folded** uses a compact navigation stack and bottom tabs. The cover is modeled at 466 × 678 points.
 - **Unfolded** uses the inner display in landscape at 951 × 669 points. Choose a person or thread in the list, expand a detail, edit beside a live preview or open group access alongside the conversation.
 - **Tabletop** rotates the inner display to 669 × 951 points and simulates a horizontal fold. Open a conversation to read above the fold and compose below it.
+- **iPad** models a 1194 × 834 point landscape display with top navigation and related panes.
+- **Mac** models a 1280 × 832 point window with sidebar navigation and related panes.
 - **Overview** compares three separate phone mockups. It is disabled during the walkthrough to keep setup sequential.
 
 Keep a single floating [iOS tab bar](https://developer.apple.com/design/human-interface-guidelines/tab-bars) at the bottom of the inner display. Reserve space for the bar and home indicator below both panes. Keep the full portrait inside the profile scroll area at its initial position.
 
-These proportions come from the installed Xcode Duo simulator profile. In SwiftUI, respond to actual available space and system-reserved regions. Use NavigationSplitView for list/detail navigation and consider [ArrangementView](https://developer.apple.com/documentation/swiftui/arrangementview) for posture-dependent layouts on iOS 27.1 and later. Keep the iOS 26 fallback adaptive.
+The phone proportions come from the installed Xcode Duo simulator profile. The tablet and desktop sizes are illustrative. In SwiftUI, respond to actual available space and system-reserved regions. Use NavigationSplitView for list/detail navigation and consider [ArrangementView](https://developer.apple.com/documentation/swiftui/arrangementview) for posture-dependent layouts on iOS 27.1 and later. Keep the iOS 26 fallback adaptive.
 
 ## Native handoff
 
@@ -75,4 +78,4 @@ The Orbit mark was rendered from the [Icon Composer document](../Orbit/Orbit.ico
 
 ## Layout and group checks
 
-With Node and Playwright available, run `node Design/check-layout.cjs` from the repository root. Set `CHROME_CHANNEL=chrome` to use an installed Chrome browser. The check opens the local prototype at 2× resolution in both appearances and verifies the portrait, action bounds, painted Message button edges and bottom tab placement. It also exercises connection and save requests, delivery retry, profile settings, deletion, device states, group photo review, description limits, admin edits, invitations and member access.
+With Node and Playwright available, run `node Design/check-layout.cjs` from the repository root. Set `CHROME_CHANNEL=chrome` to use an installed Chrome browser. The check opens the local prototype at 2× resolution in both appearances and verifies the portrait, action bounds, painted Message button edges and bottom tab placement. It also exercises connection and save requests, delivery retry, profile settings, deletion, device states, group photo review, description limits, admin edits, invitations and member access. The moderation checks cover ended chats, reports, bans, access loss and succession in all five individual layouts.
