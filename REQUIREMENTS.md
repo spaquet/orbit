@@ -1,0 +1,206 @@
+# Orbit app requirements
+
+Orbit lets people meet nearby and chat over Bluetooth. These requirements cover the user experience, profiles, privacy, chat, Bluetooth mesh and energy use. Packet formats and protocol parameters are separate engineering decisions.
+
+## Apple platforms and appearance
+
+- Support iOS 26.0 and later. Follow Apple’s Human Interface Guidelines and use standard Apple controls, navigation, typography, symbols and materials wherever possible.
+- Support light and dark appearances and follow changes to the system setting while the app is open. Keep text, photos, selection, sharing and proximity states legible in both. Support Dynamic Type and VoiceOver. Never convey status through color alone.
+- Design for iPhone Duo in both folded and unfolded configurations. On the outer display, keep every action accessible in a compact navigation flow. On the inner display, use the extra space for related tasks together, such as a people list with the selected profile, or editing with a live preview.
+- Respect system safe areas and fold regions. Where a partially open posture divides the display, keep controls reachable and meaningful content clear of the fold. Use Apple’s adaptive layout APIs where available.
+- Folding, unfolding, rotating or resizing must preserve the active profile, sharing state, current view, selection, scroll position and unsaved edits. A transition must never expose another profile’s private data.
+
+## My profiles
+
+A person can create and manage multiple independent profiles. At most one may be shared at a time. Make the currently shared profile obvious and allow sharing to stop. Browsing or editing a profile must not silently share it.
+
+| Public field | Requirement |
+| --- | --- |
+| Photo | Use a standardized, compressed thumbnail suitable for Bluetooth. Remove embedded metadata, including location. Agree on dimensions, encoding and byte limit with the exchange specification. |
+| Username | User-facing name. Never use it as proof of identity. |
+| Profile ID | Unique to this profile and stable across encounters. Never derive it from a visible device or account identifier. |
+| Privacy flag | The person sharing the profile controls whether recipients may retain meeting time and place. |
+| Bio | Support formatted text and emoji. Preserve formatting across supported platforms without loading remote content. |
+
+## Identity and storage
+
+- Keep a separate contact list, meeting history and proximity matches for each local profile. Switching must remove the previous profile’s matches and prevent late events from appearing under the new one.
+- Recognize only the same authenticated remote profile. If a known person presents another profile, treat it as unknown. Never show a known-person badge, suggestion, notification or other link between the profiles.
+- Do not expose shared identifiers, keys or device metadata that link profiles. Never match on photos, names, bios or Bluetooth device identity. Account for transport-level correlation in the separate protocol design. Reused public content may still let people recognize each other.
+- Let users securely save another person’s public profile. Encrypt saved profiles, photos and permitted meeting details at rest. Protect keys with the iOS Keychain. Prevent disclosure through logs, caches, backups and app switcher previews.
+
+## People views
+
+Each view is scoped to the selected local profile. Hop counts measure Bluetooth links from this device. One hop is direct and two hops use one relay. Reachability does not establish physical distance.
+
+| View | Who appears |
+| --- | --- |
+| Near Me | Saved profiles currently reachable by a direct Bluetooth connection. |
+| In Proximity | Saved profiles currently reachable in one or two hops, including Near Me. |
+| People Met | All profiles saved through encounters, including those currently offline. |
+
+Remove expired reachability from both live views. Show a profile only once even when multiple routes exist. Losing reachability must not erase a saved contact.
+
+## Profile interactions
+
+Offer **Send Emoji** on a reachable person’s profile so someone can wave 👋 or send a smile 😊 without starting a conversation.
+
+- Let the sender choose and send exactly one emoji. Accept a single combined emoji such as 👋🏽 or 👩‍🚀. Reject text, multiple emoji and attachments.
+- Deliver it privately from the currently shared profile to the selected recipient over the live Bluetooth mesh. Apply the same authentication, encryption and duplicate suppression as direct messages. If unreachable, indicate that sending is unavailable. Never queue it for later.
+- Show the emoji and sender to the recipient in Orbit’s interactions for the receiving profile. Let them view it without opening a chat. Sending or viewing an emoji must never create a conversation, add a chat history entry or publish a reaction on the person’s profile.
+
+## Meeting privacy
+
+The person being met sets the permission on their shared profile. Apply it independently in each direction.
+
+- When permitted, support meeting time and an optional place supplied by the exchange or entered or edited by the recipient.
+- When denied or unavailable, omit both time and place from storage and display. Disable manual place entry and discard supplied details. Do not reconstruct them from logs or show a chronological ordering that reveals the hidden information.
+- A private meeting can still appear in People Met without time or place.
+
+## Chat and group access
+
+Support one-to-one text chat and public and private group chat. Exclude audio in every chat mode to avoid leaving a voice recording that could identify a person. Do not offer voice messages, audio attachments, audio calls or push-to-talk. Chat must work without microphone access.
+
+The creator must choose **Public** or **Private** before opening a group. Show the access policy before joining and in the conversation. Membership and administrator authority belong to the participating profile. Switching profiles must never transfer access or reveal another profile’s groups.
+
+| Group type | Who can join | Who can read and post |
+| --- | --- | --- |
+| Public | Anyone on the reachable mesh without prior approval | Participants should assume anyone nearby on the mesh can join and read what they share. |
+| Private | Only profiles admitted by a current group administrator | Authenticated members only, with end-to-end encryption. |
+
+### Message lifetime and local history
+
+For every message, the sender can choose **Standard** or **Ephemeral** before sending. Show the selected mode in the composer and identify ephemeral messages to recipients. Apply the same rules in one-to-one, public group and private group chats. Preserve the sender’s choice across the mesh. Recipients and group admins cannot convert an ephemeral message to standard history.
+
+- **Standard.** Each participant may keep encrypted local history for up to 90 days by default, measured from the original send time. Reading, reopening or reconnecting never restarts the clock. Hide expired content immediately and purge it at the first opportunity, before displaying history after suspension or restart.
+- **Ephemeral.** Treat a message as read when its content is first presented to the recipient in the active, visible conversation, including through VoiceOver. Delivery, a notification, a chat list preview or opening a conversation with the message offscreen does not count. Keep unread content encrypted locally under the same default age limit.
+- **On first read**, consume the message and delete its stored content. Keep only the in-memory presentation needed to finish reading it during that visit. Clear it when the recipient leaves the conversation, switches profiles, backgrounds the app or ends the session. Returning to the chat, restoring a window or receiving a duplicate must never reveal it again. Folding or unfolding the Duo while continuing to read is the same visit.
+- **In groups**, each participant consumes their own copy independently. One person reading a message must never remove another person’s unread copy. Deletion requires no network connection, public read receipt or group-wide acknowledgment.
+- Keep ephemeral content out of the sender’s persistent history, notification previews, chat list snippets, search indexes, quoted replies, forwarding, logs and backups. Delete derived copies of expired standard messages under Orbit’s control. Local history must never supply missed messages to offline participants.
+
+### Screen capture privacy
+
+The goal is to keep all Orbit content out of screenshots and recordings, including profiles, chats, group invitations and QR codes. Apply protection to every window, sheet and pane, in both Duo configurations.
+
+- Use supported platform capture prevention wherever available. Obscure Orbit before app switcher snapshots and while the system reports recording, mirroring or screen sharing. Concealed messages must not count as read.
+- **iOS limitation.** Apple’s [screenshot notification](https://developer.apple.com/documentation/uikit/uiapplication/userdidtakescreenshotnotification) arrives after capture. The current iOS SDK has no supported general-purpose way to block a still screenshot of arbitrary app content. [Scene capture state](https://developer.apple.com/documentation/uikit/uitraitcollection/scenecapturestate) covers ongoing capture. Do not rely on private APIs or secure text field workarounds.
+- Explain the limitation before users rely on ephemeral messaging. Orbit cannot guarantee that a recipient has not captured or photographed the screen. Deletion applies to copies under Orbit’s control.
+
+### Private group admission
+
+1. **In-person invitation.** A current administrator displays a short-lived, single-use QR invitation. The joining person scans it in the administrator’s presence, reviews the group and confirms the profile to use. Bind redemption to that profile and the administrator’s live, direct BLE session. Reject expired, replayed or forwarded invitations without the in-person exchange. The QR code carries invitation verification data only. Keep chat content, persistent credentials and group keys out of it.
+2. **Access request.** An administrator can enable or disable requests for the group. When enabled, a reachable nonmember can request access using the selected profile. A current administrator must explicitly approve or decline. A pending or declined request grants no access. When requests are disabled, only in-person invitations can admit new members.
+
+Verify admin authority when granting access. Ordinary members and forwarding devices cannot admit others. Expose only the group information needed to request access. Protect group content and the member list from applicants and nonmember relays. When a member leaves or is removed, revoke their ability to send or decrypt future messages. Admission must not trigger a backlog download.
+
+## On-device notifications
+
+Let people know when they receive a message or someone initiates or responds to an interaction involving their active profile. Use Apple’s UserNotifications framework to create local notifications after Orbit receives and validates the event over BLE. No remote push service, internet connection or background polling is allowed.
+
+| Received event | Who receives the alert | Example notification |
+| --- | --- | --- |
+| Standalone profile emoji | Recipient | New interaction |
+| Standard or ephemeral direct message | Recipient | New message |
+| Public or private group message | Participating group member | New group message |
+| Group invitation or response to an access request | Invited person or requester | New group activity |
+| Request to join a private group | Authorized group admins | New access request |
+
+- Notify only for actionable events or updates addressed to the active profile. Never alert for forwarded packets, passive discovery, proximity changes, another profile’s activity or the user’s own messages. Suppress duplicate alerts across mesh routes and group bursts by conversation.
+- Ask for permission in context and respect iOS notification settings and Focus. Show unread messages and pending interactions in the app even if permission is denied. When the relevant conversation or interaction is already visible, update it in place without a redundant banner.
+- Keep alerts generic across the lock screen, banners and Notification Center. Omit message text, standalone emoji, names, photos, profile IDs, group names, locations and invitation credentials. Never include ephemeral content in notification payloads. Receiving, previewing or dismissing an alert never marks a message as read or resolves a request.
+- Tapping an alert opens the relevant conversation or interaction only after confirming the active profile, authorization and event validity. Never switch profiles automatically. Remove pending and delivered alerts when read, resolved or expired. Clear the previous profile’s alerts and badges on switch.
+- Locked and background alerts depend on iOS allowing Bluetooth reception and app execution. Never imply that Orbit can notify about an event it did not receive.
+
+## Bluetooth peer-to-peer mesh
+
+Orbit must work with Wi-Fi and cellular disabled and Bluetooth enabled. Discovery, profile exchange, messaging, acknowledgments and relaying use Bluetooth Low Energy (BLE) exclusively. No server, internet connection, central coordinator or fallback radio is required or permitted for these operations.
+
+### Automatic live relaying
+
+- Relay eligible traffic automatically whenever participating in the mesh, subject to resource limits. No per-message approval is needed.
+- When profile sharing is off, relay only if peers cannot identify the user through Orbit. Use fresh temporary routing state. Never publish a profile, answer profile recognition requests, trigger known-contact alerts or appear in people views while hidden. If the platform cannot maintain this separation, suspend relaying. Explain that nearby radios may still detect Bluetooth activity.
+- Never retain messages for later delivery to offline recipients, even as ciphertext. This applies to senders, relays and groups. Allow bounded in-memory buffering only for an active transfer, including fragmentation and immediate retries. Release payloads on completion, route loss, failure or expiry. Never write relay payloads to disk, logs or backups. Duplicate suppression may retain short-lived opaque IDs without content.
+- Report unsuccessful live delivery. Reconnection must never automatically resend an old message or synchronize missed group history. Participant copies follow [message lifetime and local history](#message-lifetime-and-local-history).
+
+### Discovery and delivery
+
+- Use Core Bluetooth on iOS. Participating devices can advertise, discover, connect and relay. Define a versioned application protocol that Android BLE peers can implement, including framing, size limits, fragmentation, error handling and compatibility tests.
+- Prefer a direct connection. When the destination is out of range, participating peers can forward messages across multiple Bluetooth links. Adapt to peers joining, leaving and moving. No single device must remain present for the mesh to operate.
+- Keep discovery lightweight. Advertise service availability and exchange only the information needed to establish a session. Transfer profile details and thumbnails on demand. Avoid resending unchanged content or distributing entire profiles throughout the mesh.
+- Track fresh reachability using the shortest valid known path. A direct connection establishes one hop. A route through one relay establishes two. Expire stale routes and never infer live presence from delayed messages. The two-hop limit applies to In Proximity. Chat may traverse at most seven Bluetooth links from sender to recipient, including the first link (six intermediate relays).
+- Give each logical message an opaque ID independent of device identity. Preserve it across retries and routes. Deliver a message to the conversation once, even when several peers forward it.
+- Enforce a maximum hop count and finite lifetime. Decrement the remaining hop allowance at every relay. Following Bitchat’s approach, a relay with six or more connected neighbors caps the remaining broadcast allowance at five before decrementing. Never increase a lower allowance. Directed chat retains the seven-link ceiling. Suppress loops, duplicates and expired packets. Prefer known routes. When broadcasting is needed, limit forwarding in dense networks and stagger transmissions so peers can cancel redundant work.
+- Distinguish local submission, relay acceptance and recipient-confirmed delivery. Only an authenticated acknowledgment from the intended recipient establishes delivery. Bound retries and surface failures without switching transports.
+- Handle denied Bluetooth permission, Bluetooth being off, disconnection and operating-system suspension. Show when availability is unknown. Resume and refresh stale state when possible. Continuous locked or background operation cannot be assumed.
+
+### Identity and private chat
+
+| Identifier | Purpose and lifetime |
+| --- | --- |
+| Profile ID | Stable for one profile across encounters. Authenticate it with credentials unique to that profile. |
+| Routing ID | Temporary address for mesh traffic. Rotate during use and replace on profile switches. Keep it independent of any permanent device identifier. |
+| Message ID | Identifies one logical message for duplicate suppression and acknowledgment. Never reuse it for unrelated messages. |
+
+- Keep stable profile IDs, long-lived public keys and contact lists out of public discovery broadcasts. Recognize saved contacts through authenticated, profile-specific exchanges. A routing ID alone proves neither identity nor proximity.
+- On profile switch or sharing stop, retire the old advertisements, sessions, routes and recognition state. Prevent queued traffic, delayed acknowledgments or callbacks from being attributed to another profile. Never announce an association between old and new identities.
+- Protect private chat end to end using established, reviewed protocols with peer authentication, integrity and replay protection. Relays forward opaque content without access to plaintext or endpoint secrets. Minimize visible routing metadata and document residual risks such as timing and radio correlation.
+
+### Battery and processing requirements
+
+| Situation | Required behavior |
+| --- | --- |
+| Idle or isolated | Use filtered discovery and system callbacks. Back off unsuccessful scans and connections. Avoid busy loops, frequent timers and repeated full peer-list scans. |
+| Active chat | Prioritize small interactive messages. Respect BLE flow control, batch nonurgent updates and avoid unnecessary acknowledgments or retransmissions. |
+| Crowded room | Cap concurrent connections, pending work, relay traffic and caches. Coalesce redundant events. Keep one noisy peer from consuming the whole processing budget. |
+| Incoming data | Enforce size, fragment count, rate and reassembly limits before expensive processing. Drop malformed traffic early. Avoid repeated cryptography, decompression, decoding, storage writes and UI refreshes for duplicates. Preserve authentication checks. |
+| Photos and profiles | Prepare a bounded thumbnail once per change. Reuse it within the profile and avoid recompressing images on every exchange. Relays must not decode images. |
+| Low battery, thermal pressure or background operation | Reduce discretionary scanning, advertising updates, synchronization and relay work within platform limits. Preserve security and accurately report reduced availability. |
+
+Use Bitchat’s [transport configuration](https://github.com/permissionlesstech/bitchat/blob/18cfe41e06418dd5aec1818c29a17c765a8dd5de/bitchat/Services/TransportConfig.swift) and [scan policy tests](https://github.com/permissionlesstech/bitchat/blob/18cfe41e06418dd5aec1818c29a17c765a8dd5de/bitchatTests/Services/BLEScanDutyPolicyTests.swift) as starting points for foreground idle scanning. These are requested scan schedules, not measurements of battery drain.
+
+| Idle condition | Scan | Pause | Approximate scan duty |
+| --- | --- | --- | --- |
+| 1–5 connected peers | 5 s | 10 s | 33% |
+| 6 or more connected peers | 3 s | 15 s | 17% |
+| Low Power Mode, 0–5 peers | 3 s | 15 s | 17% |
+| Low Power Mode, 6 or more peers | 2 s | 20 s | 9% |
+
+Bitchat also requests continuous scans in some states, including recent traffic. Orbit should test brief increases during active discovery and back off when isolated. Avoid keeping the radio busy indefinitely on the strength of incoming traffic alone. iOS controls actual background scheduling.
+
+Measure energy efficiency on physical devices with Instruments or equivalent tools. Compare equal-duration runs on the same hardware and OS with controlled screen state, peer count and traffic. Record CPU time, wakeups, memory, BLE activity, bytes forwarded and energy impact alongside discovery latency and delivery success. Compare with networking disabled and with the previous build. Target no more incremental energy use than Bitchat’s BLE mesh under matched loads at comparable delivery success and latency. Isolate internet and unrelated services in the comparison. Report incremental battery percentage points per hour over the networking-disabled baseline. The reviewed sources provide no verified hourly drain figure. Set absolute release thresholds after measurement.
+
+### Design references
+
+[Bitchat](https://bitchat.free/) demonstrates offline BLE mesh chat. Its [whitepaper](https://github.com/permissionlesstech/bitchat/blob/18cfe41e06418dd5aec1818c29a17c765a8dd5de/WHITEPAPER.md) and [relay controller](https://github.com/permissionlesstech/bitchat/blob/18cfe41e06418dd5aec1818c29a17c765a8dd5de/bitchat/Services/RelayController.swift) illustrate hop limits, staggered forwarding and density-aware relay decisions. Orbit excludes Bitchat’s internet fallback and persistent device identity. Its [peer ID rotation work](https://github.com/permissionlesstech/bitchat/blob/18cfe41e06418dd5aec1818c29a17c765a8dd5de/localPackages/BitFoundation/Sources/BitFoundation/PeerIDRotation.swift) is a design reference marked as unused by the shipping mesh at the reviewed revision.
+
+## Acceptance checks
+
+1. Save profile A, then encounter profile B on the same remote phone. B produces no match or notification for A, even with an identical name and photo.
+2. Switch local profiles during a pending encounter. Verify only one is shared and no contacts, matches or delayed notifications cross profiles.
+3. Verify direct, two-hop, three-hop and expired routes against the table above. Test Bluetooth behavior on physical devices, including locked and background operation.
+4. Test both place sources with permission enabled and denied. Reopen the app and verify only permitted details persist.
+5. On iPhone Duo, fold and unfold during profile editing and while viewing a selected contact. Verify continuity, meaningful use of both displays and accessible controls in light and dark appearances.
+6. With internet radios disabled, verify direct chat, then place A and C out of direct range with B between them. Verify delivery through B, confidentiality at B and loss of reachability when B leaves. Repeat with mixed iOS and Android peers.
+7. Introduce alternate routes, duplicate fragments, loops, expired packets and interrupted transfers. Verify one visible message, bounded work and no false delivery confirmations.
+8. Inspect discovery traffic before and after a profile switch. Verify no stable device identifier or cross-profile link is exposed. Confirm a known contact remains recognizable after routine routing ID rotation.
+9. Compare idle, isolated discovery, active chat and sustained relay workloads in sparse and crowded networks. Repeat in Low Power Mode, locked and background states. Record battery costs and delivery tradeoffs, including any untested scenarios.
+10. Verify automatic forwarding with the relay profile hidden. Check that no contact recognizes the relay. Disconnect the recipient mid-transfer, reconnect and verify no queued delivery, persisted payload or group catch-up.
+11. Test seven-link delivery and rejection of an eighth hop under controlled conditions. Verify dense broadcast limits independently of the two-hop proximity rule.
+12. Verify public joining, both private admission paths, requests disabled, denial, QR expiry and reuse, unauthorized approvals, profile switching and member removal. Verify nonmembers cannot read private content and former members cannot decrypt new messages.
+13. Verify that all chat modes work without microphone permission and reject audio content.
+14. In each chat type, send both modes. Verify that offscreen, concealed and merely delivered messages remain unread. Read an ephemeral message, leave and reopen offline, then relaunch and replay a duplicate. Verify the content never returns, including in previews, search or quotes.
+15. In a group, have one recipient read while another waits. Verify independent deletion and continued access for the unread recipient. Check that folding the Duo mid-read preserves the current visit.
+16. Test the default 90-day boundary for standard history and unread ephemeral messages, including expiry during suspension. Verify that reopening the conversation cannot extend retention.
+17. Test screenshots, recording, mirroring and app switcher snapshots on supported physical devices, including QR invitations and both Duo displays. Record any exposed content and document platform limits separately from successful protections.
+18. Verify direct and group message alerts, admin requests, invitations and responses with notifications enabled and denied. Test foreground, locked, background and Focus behavior on physical devices with Wi-Fi and cellular disabled.
+19. Verify generic previews, duplicate suppression and profile switching. Dismiss an ephemeral alert and confirm its message remains unread. Confirm stale alerts cannot reveal expired content or open another profile. Check that relay-only devices receive no alerts.
+20. Send 👋🏽 from a profile with no existing chat. Verify one private interaction, a generic alert and no conversation on either device. Repeat with an existing chat and verify its history is unchanged. Reject two emoji or accompanying text.
+
+## Open decisions
+
+- Should saving require mutual consent? Should People Met include an encounter when neither person saves a profile?
+- Should meeting permission apply separately to time and place? What happens to previously saved details if permission changes?
+- What are the defaults for sharing and meeting privacy? How should blocking, forgetting contacts and deleting local profiles work?
+- Should contacts be recoverable after device loss? Should opening saved profiles require Face ID or a passcode?
+- How should request-enabled private groups be discovered, and what information may appear before admission?
+- Which message mode should the composer select by default? Should users be able to change the 90-day history limit, and should unread ephemeral messages expire sooner?

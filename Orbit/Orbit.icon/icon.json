@@ -1,0 +1,76 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "automatic-gradient": "extended-srgb:0.14000,0.30000,0.95000,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "automatic-gradient": "extended-srgb:0.04500,0.06500,0.15500,1.00000"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Peer.svg",
+          "name": "Peer"
+        },
+        {
+          "image-name": "Orbit.svg",
+          "name": "Orbit",
+          "fill": {
+            "automatic-gradient": "extended-srgb:0.00000,0.88000,0.85000,1.00000"
+          }
+        }
+      ],
+      "name": "Nearby",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.12
+      }
+    },
+    {
+      "layers": [
+        {
+          "image-name": "Planet.svg",
+          "name": "Conversation",
+          "fill-specializations": [
+            {
+              "value": {
+                "automatic-gradient": "extended-srgb:0.97000,0.99500,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "automatic-gradient": "extended-srgb:0.20500,0.49000,1.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "name": "Planet",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.35
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
+}

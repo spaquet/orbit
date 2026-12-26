@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Orbit · iOS design</title>
+    <link rel="icon" href="assets/orbit.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="assets/orbit.png" alt="" />Orbit <span>iOS</span></div>
+      <nav id="pages" aria-label="Design reference"></nav>
+      <div class="seg" id="themes" aria-label="Appearance"></div>
+    </header>
+    <main>
+      <section id="toolbar">
+        <label class="select"><select aria-label="Flow" id="flow"></select></label>
+        <div id="layout" class="seg" aria-label="Preview layout"></div>
+      </section>
+      <div id="stage"></div>
+      <div id="guide"></div>
+    </main>
+    <div id="inspect" role="status"></div>
+    <script src="symbols.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

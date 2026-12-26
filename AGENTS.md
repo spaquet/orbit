@@ -1,0 +1,52 @@
+# Orbit
+
+Orbit helps people meet nearby and chat over a local peer-to-peer network. Participating devices can relay messages beyond direct Bluetooth range.
+
+Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavior. Keep open product decisions separate from approved requirements.
+
+## iOS
+
+- Support iOS 26.0 and later. Keep the minimum deployment target at 26.0.
+- Use the latest stable Swift toolchain and SwiftUI. Guard newer APIs with availability checks.
+- Follow Apple's Human Interface Guidelines and use standard Apple components wherever possible.
+- Support iPhone Duo folded and unfolded. Use compact navigation when folded and related panes when unfolded. Respect fold regions and preserve navigation, selection, sharing state and drafts across transitions. Test actual fold changes, not just compilation.
+- Follow the system appearance and verify both light and dark themes.
+
+## Profiles and privacy
+
+- Include a standardized Bluetooth-optimized photo without metadata, username, independent profile ID, privacy flag and formatted bio with emoji.
+- Offer Send Emoji on a reachable person’s profile. Deliver one emoji privately as a standalone interaction without creating or opening a chat. Keep the emoji and sender out of system alerts.
+- Share at most one profile. Keep contacts, matches, and notifications separate for each local profile.
+- Authenticate remote profiles independently. Never correlate profiles using device identifiers, keys, names, photos, or other metadata. Retire old advertisements, connections, and pending events when sharing changes.
+- Keep contacts encrypted on device. Store meeting time and place only when the person met permits it. Do not retain disallowed details in logs or caches.
+- Treat a different profile on a familiar device as unknown. Never signal a connection through notifications or UI.
+- Support exchange-provided and manually entered places only with permission from the person met.
+- Scope Near Me to direct saved contacts, In Proximity to saved contacts within two hops, and People Met to saved encounters regardless of reachability.
+
+## Bluetooth mesh and energy use
+
+- Use Bluetooth only for discovery, profile exchange, chat, and message relaying. Do not use Wi-Fi, cellular data, internet services, or transports that can silently switch to another radio.
+- Use Core Bluetooth on iOS. Keep the Bluetooth Low Energy protocol interoperable with Android.
+- Use a decentralized BLE peer-to-peer mesh for discovery, profile exchange and chat. Prefer direct links. Bound relay hops, packet lifetime, retries, queues and duplicate processing. Limit chat to seven Bluetooth links and proximity to two. Reduce broadcast reach in dense meshes.
+- Relay automatically while participating. When sharing is off, relay only if no profile identity or presence is exposed. Bluetooth activity may still be detectable.
+- Forward live traffic only. Never store messages for offline delivery, even encrypted. Limit in-flight buffering to memory and discard payloads when the live attempt ends.
+- Use [Bitchat](https://github.com/permissionlesstech/bitchat) as a mesh design reference. Exclude its internet transports and persistent device identity. Keep profile credentials independent, use temporary routing IDs and isolate private messages from relays.
+- Treat radio time, CPU time, wakeups and memory as battery costs. Prefer Core Bluetooth callbacks, adaptive scanning, backoff, bounded work and on-demand transfers. Avoid polling, repeated decoding and unbounded mesh-wide broadcasts.
+- Measure idle, discovery, chat and relay energy use on physical devices, including dense networks and Low Power Mode. Record results and regressions against a comparable baseline.
+- Verify discovery, direct messaging, and relaying on physical devices. Report any untested behavior, especially when devices are locked or the app is in the background.
+
+## Chat and groups
+
+- Exclude audio from all chat modes, including recordings, attachments, calls and push-to-talk. Do not request microphone access for chat.
+- Let senders choose ephemeral or standard per message in direct, public group and private group chats. Default local history to at most 90 days. Never use history for offline delivery.
+- Consume ephemeral content independently per recipient on first viewing. Delete the stored copy on read, keep only the current on-screen presentation and never restore it on return. Exclude it from previews, quotes, logs, search and backups.
+- Protect every screen against capture using supported APIs. Conceal content in app switcher snapshots and during detected recording or mirroring. iOS screenshot callbacks arrive after capture. Never promise screenshot prevention on iOS.
+- Require an explicit public or private choice when creating a group. Scope membership and administrator privileges to the active profile.
+- Admit private members through an in-person admin QR invitation or an admin-approved request when requests are enabled. Use QR only for invitation verification. Complete admission over BLE.
+- Encrypt private group content end to end. Enforce membership and admin authorization at the protocol level. Keep private group keys out of QR codes and away from nonmember relays.
+
+## Notifications
+
+- Use Apple’s UserNotifications framework for local alerts about received messages and interactions directed at the active profile. Keep delivery Bluetooth-only. Do not use remote push, servers or polling.
+- Use generic notification text without message content, identities or group details. Never notify for relay traffic or passive discovery. Viewing an alert never consumes an ephemeral message.
+- Respect notification permissions and Focus. Keep unread messages and pending interactions visible in the app. Clear stale alerts and badges on profile changes and verify access before opening an alert.
