@@ -8,14 +8,18 @@ struct ActivityView: View {
 
     private var isEmpty: Bool {
         account.state.requests.isEmpty && account.state.emoji.isEmpty && account.outgoing.isEmpty
+            && account.state.events.isEmpty && account.adminGroups.allSatisfy { $0.applicants.isEmpty && account.visibleReports($0).isEmpty }
     }
 
     var body: some View {
         @Bindable var router = router
         NavigationSplitView(preferredCompactColumn: $router.activityColumn) {
             List(selection: $router.activity) {
+                reports
                 requests
+                applicants
                 sent
+                events
                 emoji
                 if !isEmpty {
                     Section {} footer: { Text("Alerts on your lock screen hide names, emoji and message content.") }
@@ -43,6 +47,39 @@ struct ActivityView: View {
                     ProfileDetailView(id: id).id(id)
                 } else {
                     ContentUnavailableView("No selection", systemImage: "bell", description: Text("Select an interaction."))
+                }
+            }
+        }
+    }
+
+    private var reports: some View {
+        ForEach(account.adminGroups) { group in
+            ForEach(account.visibleReports(group)) { report in ReportSection(group: group, report: report) }
+        }
+    }
+
+    private var applicants: some View {
+        ForEach(account.adminGroups) { group in
+            ForEach(group.applicants) { applicant in
+                Section {
+                    Button { router.open(.group(group.id)) } label: { GroupRow(summary: group.summary) }.buttonStyle(.plain)
+                    ApplicantRows(applicant: applicant, group: group.id)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var events: some View {
+        if !account.state.events.isEmpty {
+            Section("Updates") {
+                ForEach(account.state.events.reversed()) { event in
+                    LabeledContent {
+                        Text(event.date, format: .relative(presentation: .named)).font(.caption)
+                    } label: {
+                        Text(event.name)
+                        Text(event.kind.title)
+                    }
                 }
             }
         }
@@ -144,5 +181,47 @@ struct DecisionButtons: View {
         .buttonSizing(.flexible)
         .controlSize(.large)
         .fontWeight(.semibold)
+    }
+}
+
+private extension ActivityEvent.Kind {
+    var title: LocalizedStringKey {
+        switch self {
+        case .connected: "You’re now connected"
+        case .saved: "You saved each other’s profiles"
+        case .joined: "You can now read and post"
+        case .declined: "Your request was declined"
+        case .removed: "You no longer have access to this group"
+        case .closed: "This group was deleted"
+        case .promoted: "You’re now an admin"
+        }
+    }
+}
+
+private struct ReportSection: View {
+    let group: OrbitGroup
+    let report: GroupReport
+    @Environment(Account.self) private var account
+    @Environment(Router.self) private var router
+    @State private var confirmsBan = false
+
+    var body: some View {
+        Section("Group report") {
+            Button { router.open(.group(group.id)) } label: { GroupRow(summary: group.summary) }.buttonStyle(.plain)
+            LabeledContent("Reported person", value: report.reported.name)
+            LabeledContent("Reported by", value: report.reporter.name)
+            LabeledContent("Reason") { Text(report.reason.title) }
+            HStack(spacing: 10) {
+                Button("Dismiss") { account.resolve(report, in: group.id) }.buttonStyle(.bordered)
+                Button("Ban", role: .destructive) { confirmsBan = true }.buttonStyle(.bordered)
+            }
+            .buttonSizing(.flexible)
+            .controlSize(.large)
+            .fontWeight(.semibold)
+        }
+        .confirmation(
+            "Ban", isPresented: $confirmsBan,
+            message: MemberMenu<EmptyView>.banMessage(report.reported.name, isPrivate: group.summary.isPrivate)
+        ) { account.ban(report.reported, in: group.id) }
     }
 }

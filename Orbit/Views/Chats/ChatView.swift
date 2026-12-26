@@ -133,7 +133,13 @@ private struct MessageRow: View {
                 if message.isMine {
                     Spacer(minLength: 48)
                 } else if let author = message.author {
-                    Avatar(photo: account.photo(of: author.id), size: 30)
+                    if let group {
+                        MemberMenu(member: author, group: group) {
+                            Avatar(photo: account.photo(of: author.id), size: 32).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                        }
+                    } else {
+                        Avatar(photo: account.photo(of: author.id), size: 30)
+                    }
                 }
                 bubble
                 if !message.isMine { Spacer(minLength: 48) }
@@ -148,6 +154,9 @@ private struct MessageRow: View {
 
     private var bubble: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if group != nil, let author = message.author {
+                Text(author.name).font(.caption.weight(.semibold)).foregroundStyle(.tint)
+            }
             if message.isEphemeral {
                 Label("Ephemeral", systemImage: "timer").font(.caption.weight(.semibold)).opacity(0.85)
             }

@@ -252,7 +252,7 @@ nonisolated struct GroupText: Equatable {
 }
 
 /// Verification data shown as a QR code by an admin. Contains no group key or lasting credential.
-nonisolated struct Invitation: Equatable, Sendable {
+nonisolated struct Invitation: Hashable, Sendable {
     static let lifetime: TimeInterval = 120
     private static let prefix = "ORBIT1:"
 

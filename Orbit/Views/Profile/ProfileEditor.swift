@@ -8,7 +8,6 @@ struct ProfileEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ProfileDraft()
     @State private var original = ProfileDraft()
-    @State private var confirmsDelete = false
     @State private var confirmsDiscard = false
     @State private var hasFailed = false
 
@@ -57,14 +56,13 @@ struct ProfileEditor: View {
             if showsPreview { PreviewSection(draft: draft) }
             if !isNew {
                 Section {
-                    Button("Delete my profile", role: .destructive) { confirmsDelete = true }
-                        .confirmation(
-                            "Delete my profile", isPresented: $confirmsDelete,
-                            message: "This permanently deletes this profile, its contacts, chats, groups and keys. There’s no backup and you can’t recover it. Copies on other devices remain."
-                        ) {
+                    NavigationLink("Delete my profile") {
+                        DeleteProfileView {
                             dismiss()
                             model.deleteProfile()
                         }
+                    }
+                    .foregroundStyle(Color(.signal))
                 }
             }
         }

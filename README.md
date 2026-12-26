@@ -2,7 +2,7 @@
 
 Orbit is an iOS app in development for meeting people nearby and chatting without internet access. The design uses Bluetooth Low Energy (BLE) for discovery, profile exchange and messaging. Nearby phones can relay live messages beyond a single Bluetooth connection.
 
-**Current status** — The [interactive prototype](Design/index.html) runs locally with sample data. The native SwiftUI project contains the starter screen and a Liquid Glass app icon. Bluetooth networking, encryption, storage and notifications are still planned.
+**Current status** — The [interactive prototype](Design/index.html) runs locally with sample data. The native SwiftUI app implements every flow in the design, along with the Bluetooth mesh, end-to-end encryption, encrypted storage and local alerts. Unit tests cover the protocol, simulated relays, message lifetimes and groups. Nothing has been verified on physical devices yet.
 
 ![Orbit prototype showing nearby people, a profile with Message and Send Emoji actions, and a conversation](Design/assets/discovery.png)
 
@@ -22,7 +22,7 @@ Use **Folded** and **Unfolded** to explore the iPhone Duo layouts. Switch betwee
 
 ## How Orbit is designed to work
 
-| Feature | Intended behavior |
+| Feature | Behavior |
 | --- | --- |
 | Profiles | Share one profile at a time. Each profile has separate contacts, chats and notifications. |
 | People | **Near Me** shows people in direct range. **In Proximity** includes people up to two Bluetooth links away. Neither requires a saved contact. **People Met** includes saved contacts even when offline. |
@@ -34,9 +34,9 @@ Use **Folded** and **Unfolded** to explore the iPhone Duo layouts. Switch betwee
 
 ## Native development
 
-Open [Orbit.xcodeproj](Orbit.xcodeproj) in Xcode, select the **Orbit** scheme and run it on a compatible iOS simulator. The project targets iOS 26.0 and later and uses the Swift 6 language mode.
+Open [Orbit.xcodeproj](Orbit.xcodeproj) in Xcode, select the **Orbit** scheme and run it on an iPhone or iPad. The simulator has no Bluetooth, so discovery and chat need at least two physical devices. The project targets iOS 26.0 and later and uses the Swift 6 language mode.
 
-The browser prototype simulates device behavior. Discovery, direct messaging, relaying and energy use will need physical-device testing, including locked and background operation.
+The browser prototype simulates device behavior. Discovery, direct messaging, relaying and energy use need physical-device testing, including locked and background operation.
 
 ## Project guides
 

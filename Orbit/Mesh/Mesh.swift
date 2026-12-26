@@ -240,6 +240,7 @@ final class Mesh {
 
     private func receive(_ packet: Packet, on link: LinkID) {
         guard !isMine(packet.source) else { return }
+        if packet.kind == .presence, packet.hops == 1, routes[packet.source]?[link] == nil { startOver(with: packet.source) }
         // Every copy teaches a route, even one that was already processed.
         learnRoute(to: packet.source, hops: packet.hops, through: link)
         if seen[packet.key] != nil {
@@ -374,6 +375,13 @@ final class Mesh {
             try? await Task.sleep(for: .seconds(2))
             self?.pumpHandshakes(including: source)
         }
+    }
+
+    /// A new direct link makes an unfinished handshake over a lost route worthless.
+    private func startOver(with source: RoutingID) {
+        handshakes[source] = nil
+        // Longer cooldowns belong to blocked people and stay.
+        if let cooldown = cooldowns[source], cooldown.timeIntervalSinceNow <= 30 { cooldowns[source] = nil }
     }
 
     private func pumpHandshakes(including waiting: RoutingID? = nil) {

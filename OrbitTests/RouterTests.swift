@@ -1,0 +1,47 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import Orbit
+
+@MainActor
+struct RouterTests {
+    @Test func selectionAndCompactColumnStayTogether() {
+        let router = Router()
+        let id = ProfileID.random()
+        router.person = id
+        #expect(router.peopleColumn == .detail)
+        // Going back on a narrow screen clears the selection.
+        router.peopleColumn = .sidebar
+        #expect(router.person == nil)
+        router.person = id
+        router.person = nil
+        #expect(router.peopleColumn == .sidebar)
+    }
+
+    @Test func openingAnotherChatLeavesItsDetails() {
+        let router = Router()
+        let id = ProfileID.random()
+        router.open(.person(id))
+        #expect(router.tab == .chats && router.chatColumn == .detail)
+        router.chatPath = [id]
+        router.open(.group(.random()))
+        #expect(router.chatPath.isEmpty)
+        router.showsGroupAccess = true
+        router.chatColumn = .sidebar
+        #expect(router.chat == nil && !router.showsGroupAccess)
+        router.open(.person(id))
+        router.close(id)
+        #expect(router.chat == nil && router.chatColumn == .sidebar)
+    }
+
+    @Test func switchingProfilesForgetsDrafts() {
+        let router = Router()
+        router.tab = .profile
+        router.sheet = .editProfile
+        router.drafts[UUID()] = "Hello"
+        router.open(.person(.random()))
+        router.tab = .profile
+        router.reset()
+        #expect(router.drafts.isEmpty && router.chat == nil && router.sheet == nil && router.tab == .profile)
+    }
+}

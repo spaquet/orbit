@@ -8,6 +8,15 @@ struct ChatsView: View {
         @Bindable var router = router
         NavigationSplitView(preferredCompactColumn: $router.chatColumn) {
             List(selection: $router.chat) {
+                if !account.groups.isEmpty {
+                    Section("Groups") {
+                        ForEach(account.groups) { group in
+                            NavigationLink(value: Router.Chat.group(group.id)) {
+                                GroupRow(summary: group.summary, detail: group.isActive ? nil : "No longer in group", thread: group.thread)
+                            }
+                        }
+                    }
+                }
                 if !account.chats.isEmpty {
                     Section("Messages") {
                         ForEach(account.chats) { person in
@@ -19,14 +28,24 @@ struct ChatsView: View {
             .listStyle(.insetGrouped)
             .orbitForm()
             .overlay {
-                if account.chats.isEmpty {
-                    ContentUnavailableView("No chats yet", systemImage: "bubble.left", description: Text("Connect with people nearby to start a chat."))
+                if account.chats.isEmpty, account.groups.isEmpty {
+                    ContentUnavailableView {
+                        Label("No chats yet", systemImage: "bubble.left")
+                    } description: {
+                        Text("Meet people nearby or create a group.")
+                    } actions: {
+                        Button("Create group") { router.sheet = .newGroup }.secondaryAction()
+                    }
                 }
             }
             .navigationTitle("Chats")
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("New conversation", systemImage: "square.and.pencil") { router.sheet = .newConversation }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Join a group", systemImage: "qrcode") { router.sheet = .joinGroup }
+                    Menu("New", systemImage: "square.and.pencil") {
+                        Button("New conversation", systemImage: "bubble.left") { router.sheet = .newConversation }
+                        Button("Create group", systemImage: "person.3") { router.sheet = .newGroup }
+                    }
                 }
             }
         } detail: {
@@ -40,7 +59,8 @@ struct ChatsView: View {
     private var detail: some View {
         switch router.chat {
         case .person(let id): PersonChatView(id: id).id(id)
-        default: ContentUnavailableView("No selection", systemImage: "bubble.left", description: Text("Select a conversation."))
+        case .group(let id): GroupChatView(id: id).id(id)
+        case nil: ContentUnavailableView("No selection", systemImage: "bubble.left", description: Text("Select a conversation."))
         }
     }
 

@@ -17,7 +17,7 @@ final class Router {
     }
 
     enum Sheet: Hashable, Identifiable {
-        case createProfile, editProfile, newConversation, mesh
+        case createProfile, editProfile, newConversation, newGroup, joinGroup, mesh
         var id: Self { self }
     }
 
@@ -28,6 +28,7 @@ final class Router {
     var chat: Chat? {
         didSet {
             chatPath = []
+            if chat != oldValue { showsGroupAccess = false }
             Self.follow(chat != nil, &chatColumn)
         }
     }
@@ -42,6 +43,7 @@ final class Router {
 
     /// Profiles opened from a conversation.
     var chatPath: [ProfileID] = []
+    var showsGroupAccess = false
     /// Unsent text, kept in memory only.
     var drafts: [UUID: String] = [:]
     /// Lifetime chosen for the next message, when it differs from the profile's default.
@@ -64,6 +66,11 @@ final class Router {
         if activity == id { activity = nil }
         chatPath = []
         if chat == .person(id) { chat = nil }
+    }
+
+    func closeGroup(_ id: GroupID) {
+        showsGroupAccess = false
+        if chat == .group(id) { chat = nil }
     }
 
     /// Forgets the previous profile's selections. The current tab stays.

@@ -71,15 +71,17 @@ nonisolated struct EmojiEvent: Codable, Identifiable, Hashable, Sendable {
     let date: Date
 }
 
-/// Something that happened to this profile's place in a group.
-nonisolated struct GroupEvent: Codable, Identifiable, Hashable, Sendable {
+/// An answer or change worth showing in Activity.
+nonisolated struct ActivityEvent: Codable, Identifiable, Hashable, Sendable {
     enum Kind: String, Codable {
-        case joined, declined, removed, closed, promoted
+        case connected, saved, joined, declined, removed, closed, promoted
     }
 
     var id = UUID()
     let kind: Kind
+    /// The person or group.
     let name: String
+    var profile: ProfileID?
     let date: Date
 }
 
@@ -182,7 +184,7 @@ nonisolated struct AccountState: Codable, Sendable {
     var groups: [GroupID: OrbitGroup] = [:]
     var requests: [IncomingRequest] = []
     var emoji: [EmojiEvent] = []
-    var events: [GroupEvent] = []
+    var events: [ActivityEvent] = []
     var unread: Set<UUID> = []
     var hasNewActivity = false
     /// Recently received message IDs, so a replay never returns a consumed message.

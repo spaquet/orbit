@@ -11,6 +11,8 @@ private final class Air {
         var ends: [LinkID: (Port, LinkID)] = [:]
         var isUp = false
         var sent: [Data] = []
+        /// Loses everything it sends, like a phone moving out of range.
+        var isSilent = false
 
         func start() { isUp = true }
         func stop() {
@@ -18,7 +20,7 @@ private final class Air {
             for id in ends.keys { close(id) }
         }
         func send(_ packet: Data, on link: LinkID) {
-            guard let (other, id) = ends[link] else { return }
+            guard !isSilent, let (other, id) = ends[link] else { return }
             sent.append(packet)
             Task { other.onEvent?(.packet(packet, id)) }
         }
@@ -104,6 +106,19 @@ struct MeshTests {
         #expect(maya.account.live.isEmpty && theo.account.live.isEmpty)
     }
 
+    @Test func returningNeighborRestartsAnInterruptedHandshake() async throws {
+        let phones = try [Phone("Maya"), Phone("Theo")].sorted { $0.mesh.routing < $1.mesh.routing }
+        Air.link(phones[0], phones[1])
+        // The first phone starts a handshake whose answer is lost.
+        phones[1].port.isSilent = true
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(phones[0].account.live.isEmpty)
+        phones[0].port.close(try #require(phones[0].port.ends.keys.first))
+        phones[1].port.isSilent = false
+        Air.link(phones[0], phones[1])
+        #expect(await eventually(1.5) { phones[0].account.live.count == 1 && phones[1].account.live.count == 1 })
+    }
+
     @Test func hiddenRelayForwardsWithoutAppearing() async throws {
         let (maya, relay, theo) = (try Phone("Maya"), try Phone("Relay", shares: false), try Phone("Theo"))
         Air.link(maya, relay)
@@ -187,6 +202,7 @@ struct PeopleTests {
         #expect(await connect(maya, theo))
         #expect(maya.account.peopleMet.isEmpty && theo.account.peopleMet.isEmpty)
         #expect(maya.account.chats.count == 1 && theo.account.chats.count == 1)
+        #expect(maya.account.state.events.map(\.kind) == [.connected] && theo.account.state.events.isEmpty)
         maya.account.endConnection(theo.id)
         #expect(await eventually { theo.account.person(maya.id)?.connection == .ended })
         theo.account.sendText("Anyone?", ephemeral: false, to: maya.id)

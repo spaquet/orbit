@@ -145,6 +145,7 @@ An encrypted payload decrypts to a 1-byte type, a 16-byte message ID, a content 
 
 - Acknowledge types `10` and above after accepting them. Retries reuse the message ID in a new encrypted packet. Answer a repeat with the same acknowledgment and process it once.
 - Answer a text from a profile that is not connected with `13`, so that both phones agree again.
+- Discard an unfinished handshake when the other phone appears on a new direct link, then start again. Its messages may have been lost with the old route.
 - A **group summary** is a private flag, name field, image hash field and description field. A **member** is an X25519 key, an Ed25519 key and a name field of up to 40 bytes.
 - A **group state** is the group ID, 4-byte epoch, summary, requests flag, closed flag, admins, members, banned profile IDs, key hash, previous key hash, signer profile ID and signature. Lists start with a 1-byte count. Sign `orbit-group-v1` and the preceding content.
 - A **group notice** is the tag followed by the summary.

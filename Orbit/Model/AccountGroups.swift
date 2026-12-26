@@ -437,8 +437,8 @@ extension Account {
         record(standing == .closed ? .closed : .removed, name: group.summary.name)
     }
 
-    private func record(_ kind: GroupEvent.Kind, name: String) {
-        state.events.append(GroupEvent(kind: kind, name: name, date: .now))
+    private func record(_ kind: ActivityEvent.Kind, name: String) {
+        state.events.append(ActivityEvent(kind: kind, name: name, date: .now))
         state.hasNewActivity = true
         save()
         notify(.groupActivity)

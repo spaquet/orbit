@@ -83,6 +83,8 @@ private struct SheetContent: View {
         case .createProfile: ProfileEditor(isNew: true)
         case .editProfile: ProfileEditor(isNew: false)
         case .newConversation: NewConversationView()
+        case .newGroup: GroupEditor()
+        case .joinGroup: JoinGroupView()
         case .mesh: NavigationStack { MeshStatusView().closeButton() }
         }
     }

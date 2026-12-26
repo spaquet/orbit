@@ -111,8 +111,9 @@ extension Account {
     func receiveSaveResponse(_ accepted: Bool, from peer: MeshPeer) -> Bool {
         guard outgoing[peer.id] == .save, state.people[peer.id]?.isConnected == true else { return false }
         outgoing[peer.id] = nil
-        if accepted, state.people[peer.id]?.isSaved != true { store(peer) }
-        notify(.interaction)
+        guard accepted else { return true }
+        if state.people[peer.id]?.isSaved != true { store(peer) }
+        record(.saved, peer)
         return true
     }
 
@@ -147,13 +148,27 @@ extension Account {
         outgoing[peer.id] = nil
         guard accepted else { return true }
         connect(peer)
-        notify(.interaction)
+        record(.connected, peer)
         return true
     }
 
     func receiveConnectionEnded(from peer: MeshPeer) -> Bool {
         if state.people[peer.id]?.isConnected == true { closeConnection(peer.id) }
         return true
+    }
+
+    private func record(_ kind: ActivityEvent.Kind, _ peer: MeshPeer) {
+        state.events.append(ActivityEvent(kind: kind, name: peer.card.name, profile: peer.id, date: .now))
+        state.hasNewActivity = true
+        save()
+        notify(.interaction)
+    }
+
+    /// Erases what Activity shows about someone.
+    private func forgetActivity(_ id: ProfileID) {
+        state.requests.removeAll { $0.card.id == id }
+        state.emoji.removeAll { $0.card.id == id }
+        state.events.removeAll { $0.profile == id }
     }
 
     private func connect(_ peer: MeshPeer) {
@@ -231,7 +246,7 @@ extension Account {
         state.people[id] = nil
         deleteConversation(person.thread)
         dropImage(person.card.photo)
-        state.requests.removeAll { $0.card.id == id }
+        forgetActivity(id)
         outgoing[id] = nil
         save()
     }
@@ -246,8 +261,7 @@ extension Account {
             deleteConversation(person.thread)
             dropImage(person.card.photo)
         }
-        state.requests.removeAll { $0.card.id == member.id }
-        state.emoji.removeAll { $0.card.id == member.id }
+        forgetActivity(member.id)
         for group in state.groups.keys { state.groups[group]?.applicants.removeAll { $0.id == member.id } }
         outgoing[member.id] = nil
         mesh.forget(member.id)
