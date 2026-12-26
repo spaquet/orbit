@@ -959,12 +959,41 @@ label.form {
 .toggle:checked:after {
   left: 22px;
 }
-.avatar.group {
-  width: var(--sz);
-  height: var(--sz);
-  border-radius: 50%;
-  color: var(--accent);
-  background: var(--wash);
+.groupText,
+.groupDescription {
+  overflow-wrap: anywhere;
+}
+.row .groupText b,
+.row .groupText small {
+  white-space: normal;
+}
+.groupDescription {
+  display: block;
+  margin-top: 5px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.feed .groupDescription {
+  text-align: center;
+  color: var(--muted);
+}
+.byteCount {
+  float: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.form textarea[data-key="description"] {
+  min-height: 80px;
+}
+.contact,
+.contact b {
+  min-width: 0;
+}
+.contact b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #guide {
   max-width: 1100px;
@@ -1899,4 +1928,67 @@ label.form {
 }
 .split.groupInfo .hint {
   margin-block: 5px;
+}
+
+.cover {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  gap: 12px;
+  text-align: center;
+  background: var(--bg);
+}
+.cover button {
+  max-width: 310px;
+}
+.newLabel,
+.badge {
+  font-size: 13px;
+  font-weight: 650;
+  background: var(--wash);
+  color: var(--accent);
+  border-radius: 18px;
+  padding: 4px 9px;
+}
+.badge {
+  color: white;
+  background: var(--primary);
+  min-width: 20px;
+  padding: 2px 6px;
+  text-align: center;
+}
+.dock .badge {
+  position: absolute;
+  top: 2px;
+  right: 9%;
+}
+.danger {
+  color: var(--alert);
+}
+.row select {
+  color: var(--accent);
+  font: inherit;
+  background: var(--surface);
+  border: none;
+  min-height: 44px;
+}
+.card > .heroBtns {
+  margin: 10px 14px 14px;
+}
+.receipt button {
+  min-height: 44px;
+  padding-left: 10px;
+}
+.styleEnhanced img {
+  filter: contrast(1.12) saturate(1.32) brightness(1.07);
+}
+.styleBackground {
+  background: url(assets/sunset.svg) center/cover;
+  border-radius: 50%;
+}
+.styleBackground img {
+  mask-image: radial-gradient(ellipse 38% 61% at 50% 67%, black 75%, transparent 100%);
 }

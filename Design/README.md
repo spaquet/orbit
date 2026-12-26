@@ -2,6 +2,8 @@
 
 Open [index.html](index.html) directly in a browser. All scripts, drawings and sample portraits are local. Reload to reset the session.
 
+See the [screen and control map](FLOWS.md) for sample people, button paths, state transitions and prototype limits.
+
 ## Run onboarding
 
 Select **Try onboarding** for one continuous three-step walkthrough. Start at Welcome, review Bluetooth and notifications independently, then create a profile. Try declining Bluetooth and completing setup offline. Go back to change decisions or use **Restart** to repeat the test. Prompts and photo selection are simulated. Selecting another flow restores the sample accounts.
@@ -12,8 +14,15 @@ In **Try onboarding** (step 3) or **Identity → Edit profile**, select **Choose
 
 The demo simulates a supported device. Under **Style with Apple Intelligence**, tap **Animation**, **Illustration** or **Sketch** to update the large preview. A ring marks the selected thumbnail. Tap **Original** to undo the effect. The demo uses local portraits and simulated filters. It never opens a real camera, reads the library or invokes a model.
 
+## Group image and description
+
+In **Groups → New group**, keep the Orbit image or use **Choose photo** to try the same review and styling tools. Select **Public** to add an optional plain text description. The counter measures UTF-8 bytes and stops at 240 without splitting an emoji. Select **Private** to hide the field and review what enabling requests reveals. Create the group, then tap its chat header and choose **Edit** to change the image or name as an admin.
+
+In **Messaging → Chats**, tap the QR button to compare the public and private listings. Join Sunset Club to see the member view, or simulate a scan to review a private invitation. Creating or joining a group adds a separate thread alongside existing groups for that profile.
+
 ### Native photo controls
 
+- Follow the [shared image specification](../PROTOCOL.md#profile-and-group-images) for profiles and groups. At save time, render fresh pixels and encode a metadata-free 352 × 352 px baseline JPEG in sRGB with 4:2:0 subsampling. Start at quality 0.8 and reduce it until the file fits 24,576 bytes. Reuse the saved bytes. The browser study uses local sample artwork and simulates photo processing.
 - Present a confirmation dialog, [PhotosPicker](https://developer.apple.com/documentation/photosui/photospicker) for one image, or a still camera with a just-in-time permission prompt. If capture fails or is denied, return to the source choices with an explanation. If a library item is unavailable offline, offer another selection. Preserve form edits throughout.
 - Check SwiftUI’s `supportsImagePlayground` before offering [Image Playground](https://developer.apple.com/documentation/imageplayground). Pass the selected image to `imagePlaygroundSheet` as `sourceImage`. Use the selected thumbnail as the initial `imagePlaygroundGenerationStyle` and restrict the available choices to supported on-device styles, excluding external providers. Hide styling if local processing cannot be assured.
 - Let the person suggest a setting such as “a garden at dusk” in the system sheet. Describe the result as a new interpretation. Return to review on completion or cancellation. Keep **Use Photo** available without styling. Apply the same [photo privacy and thumbnail rules](../REQUIREMENTS.md#profile-photos) to both versions.
@@ -25,6 +34,8 @@ Use the flow selector at the top left. Each device is interactive. Select the ca
 | Flow | Try |
 | --- | --- |
 | Discovery | Compare direct connections with two-hop contacts and saved people. Select an avatar, send an emoji or open a chat. The rings are illustrative and convey no physical distance. |
+| Connections | Try Connect and Save on Sofia’s profile, then review Eli’s connection request and Theo’s save request in Activity. |
+| App lock, Privacy, Bluetooth | Compare lock and recovery states, capture covers and Settings paths. |
 | Messaging | Try a web link in a direct or group chat. Confirm the destination to open it in a browser. Change the message lifetime above the composer. Send a message, then leave the chat and return. Check interactions in Activity. |
 | Groups | Choose public or private, toggle access requests, open Message privacy, review an applicant and inspect the in-person invitation sheet. |
 | Identity | Try the Bold, Italic and Emoji buttons in a bio, choose a sample portrait, change meeting privacy and switch profiles. Switching stops sharing. |
@@ -49,7 +60,7 @@ These proportions come from the installed Xcode Duo simulator profile. In SwiftU
 
 ## Scope
 
-This is an interactive design study with sample data in memory. It simulates a single active group per profile. QR artwork, Bluetooth, encryption, notifications, time limits and delivery states are illustrative. Standard is preselected to demonstrate the composer. The [product requirements](../REQUIREMENTS.md) track open decisions.
+This is an interactive design study with sample data in memory. QR artwork, Bluetooth, encryption, notifications, time limits and delivery states are illustrative. Each composer starts from the selected profile’s private default, initially Standard. The [product requirements](../REQUIREMENTS.md) track open decisions.
 
 The Orbit mark was rendered from the [Icon Composer document](../Orbit/Orbit.icon). Portraits are Unsplash samples used only for this prototype. Names and conversations are fictional.
 
@@ -62,6 +73,6 @@ The Orbit mark was rendered from the [Icon Composer document](../Orbit/Orbit.ico
 - [Portrait 6](https://images.unsplash.com/photo-1535713875002-d1d0cf377fde)
 - [Portrait 7](https://images.unsplash.com/photo-1526510747491-58f928ec870f)
 
-## Profile layout check
+## Layout and group checks
 
-With Node and Playwright available, run `node Design/check-layout.cjs` from the repository root. Set `CHROME_CHANNEL=chrome` to use an installed Chrome browser. The check opens the local prototype at 2× resolution in both appearances and verifies the portrait, action bounds, painted Message button edges and bottom tab placement.
+With Node and Playwright available, run `node Design/check-layout.cjs` from the repository root. Set `CHROME_CHANNEL=chrome` to use an installed Chrome browser. The check opens the local prototype at 2× resolution in both appearances and verifies the portrait, action bounds, painted Message button edges and bottom tab placement. It also exercises connection and save requests, delivery retry, profile settings, deletion, device states, group photo review, description limits, admin edits, invitations and member access.

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 352">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#5553bd"/>
+      <stop offset=".46" stop-color="#ff8d7c"/>
+      <stop offset=".68" stop-color="#ffc176"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#ae76a7"/>
+      <stop offset="1" stop-color="#343c89"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h352v352H0z"/>
+  <circle cx="206" cy="150" r="62" fill="#fff1b6"/>
+  <path fill="#a85379" d="M0 147l60-32 119 86 108-48 65 16v61H0z"/>
+  <path fill="#543d80" d="M0 155l105 56 101 13 146-91v110H0z"/>
+  <path fill="url(#lake)" d="M0 224h352v128H0z"/>
+  <path fill="#ffc683" d="M157 224h96l-71 9 55 4-74 5 57 6-37 4 25 9-9-10 36-3-56-6 69-6-52-4z"/>
+  <path fill="#20275c" d="M0 182l92 43 56 6-148 7zm352 15-63 19-41 10 104 7zM0 260l108 20 84 44 160-65v93H0z"/>
+</svg>

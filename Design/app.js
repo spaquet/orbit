@@ -25,9 +25,13 @@ const flows = {
   Messaging: ["Chats", "Conversation", "Activity"],
   Groups: ["New group", "Group chat", "Group access"],
   Identity: ["My profiles", "Edit profile", "Activity"],
+  Connections: ["Stranger", "Activity", "Chats"],
+  "App lock": ["Locked", "Unlock failed", "Set a passcode"],
+  Privacy: ["App switcher", "Recording", "My profiles"],
+  Bluetooth: ["Bluetooth off", "Access denied", "People"],
   Onboarding: steps,
 };
-const screens = [...new Set(Object.values(flows).flat())];
+const screens = [...new Set(Object.values(flows).flat().concat("Edit group"))];
 const portraits = [
   "Maya Ellis",
   "Theo Bennett",
@@ -48,16 +52,17 @@ const bios = [
   "Designer, photographer, curious human. 🌊",
   "Here for the city walks.",
 ];
-const places = ["Mission Dolores Park", null, "Ferry Building", null, "Golden Gate Park", null];
+const meetingPermissions = [true, false, true, false, true, false];
 const esc = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+const defaults = { permission: true, saving: true, temp: false };
 const profiles = portraits
   .slice(6)
-  .map((name, i) => ({ name, bio: esc(bios[i + 6]), photo: i + 6, permission: !i }));
+  .map((name, i) => ({ ...defaults, name, bio: esc(bios[i + 6]), photo: i + 6, permission: !i }));
 const ids = [
   "0C93-F72B",
   "6B43-13FA",
@@ -79,29 +84,73 @@ const initial = [
 let current = 0,
   sharing = true,
   devices = [],
-  notices = true,
-  resolved = "",
-  seen = false;
+  notices = true;
+const sunset = "assets/sunset.svg";
+const nearbyGroups = [
+  {
+    name: "Sunset Club",
+    photo: sunset,
+    access: "Public",
+    description: "Find a spot to watch the sunset together. Bring a blanket and meet us by the water.",
+  },
+  { name: "Weekend Walks", photo: "assets/orbit.png", access: "Private", requests: true },
+].map((g) => ({ ...g, member: true }));
 const accounts = [
   {
     peers: [0, 1, 2, 3, 4, 5],
     messages: {
       0: initial,
-      1: [[false, "See you on Sunday!"]],
-      2: [[false, "The prints are here ✨ https://example.com/photos"]],
+      1: [
+        [true, "Meet by the entrance?", false, "Not delivered"],
+        [false, "See you on Sunday!"],
+      ],
+      group1: [[false, "The prints are here ✨ https://example.com/photos"]],
       group: [
         [false, "Golden hour walk this evening?"],
         [true, "Count me in!"],
         [false, "Meet at the park at 6. 🌅\nhttps://sfrecpark.org/"],
       ],
     },
-    group: { name: "Photo Walks", access: "Private", requests: true },
-    activity: true,
+    groups: {
+      group: { name: "Photo Walks", photo: sunset, access: "Private", requests: true, applicant: true },
+      group1: { name: "City Prints", photo: "assets/orbit.png", access: "Public", member: true },
+    },
+    saved: new Map([
+      [0, "Mission Dolores Park"],
+      [4, null],
+      [5, null],
+    ]),
+    connected: new Set([0, 1]),
+    incoming: new Map([
+      [3, "Connect"],
+      [1, "Save profiles"],
+    ]),
+    emoji: 2,
+    unread: new Set([1, "group1"]),
   },
 ];
 function account() {
-  return (accounts[current] ??= { peers: [], messages: {}, activity: false });
+  return (accounts[current] ??= {
+    peers: [],
+    messages: {},
+    groups: {},
+    saved: new Map(),
+    connected: new Set(),
+    incoming: new Map(),
+    unread: new Set(),
+  });
 }
+const groupFor = (d) => account().groups[d.group];
+const livePeer = (i) => sharing && bluetooth && i < 5 && account().peers.includes(i);
+const canSave = (i) => user().saving && i !== 1 && i !== 4;
+const meetingAllowed = (i) => meetingPermissions[i] === true;
+const blocked = () => (account().blocked ??= new Set());
+const pending = () => (account().pending ??= new Map());
+const hasActivity = () =>
+  account().incoming.size ||
+  (account().emoji != null && !account().seen) ||
+  Object.values(account().groups).some((g) => g.requests && g.applicant && !g.resolved);
+const badge = (n) => (n ? '<span class="badge" aria-label="' + n + ' unread">' + n + "</span>" : "");
 const user = () => profiles[current];
 // Keep only escaped text, line breaks and the two supported styles.
 function bioMarkup(root) {
@@ -141,8 +190,10 @@ function messageText(text) {
 
 function state(screen) {
   return {
-    screen,
-    id: 0,
+    screen: screen === "Stranger" ? "Profile" : screen,
+    id: screen === "Stranger" ? 2 : screen === "Activity" ? (account().emoji ?? 0) : 0,
+    group: Object.keys(account().groups)[0],
+    temp: user()?.temp ?? false,
     tab: 0,
     stack: [],
     positions: new Map(),
@@ -150,8 +201,6 @@ function state(screen) {
     edit: null,
     modal: "",
     query: "",
-    selected: "",
-    name: "",
     read: new Set(),
   };
 }
@@ -168,7 +217,7 @@ const title = (t, right = "") => `<div class="title"><h1>${t}</h1><div class="ac
 const bar = (t = "", r = '<span class="gap"></span>') =>
   `<div class="bar">${round("back", "chevron.left", "Back")}<strong>${t}</strong>${r}</div>`;
 const ava = (i, size = 48, live = false, photoStyle = "Original") =>
-  `<span class="avatar style${photoStyle} ${live ? "live" : ""} ${i === "group" ? "group" : ""}" style="--sz:${size}px">${i === "group" ? icon("person.2", size * 0.55) : `<img src="${typeof i === "number" ? "assets/" + i + ".jpg" : i}" alt="">`}</span>`;
+  `<span class="avatar style${photoStyle} ${live ? "live" : ""}" style="--sz:${size}px"><img src="${typeof i === "number" ? "assets/" + i + ".jpg" : i}" alt=""></span>`;
 const portrait = (p, size) => ava(p.photo, size, false, p.photoStyle);
 const row = (symbol, text, value = "") =>
   `<div class="row">${icon(symbol)}<span class="grow">${text}</span><small>${value}</small></div>`;
@@ -181,6 +230,7 @@ const parent = {
   Profile: "People",
   Conversation: "Chats",
   "New group": "Chats",
+  "Edit group": "Chats",
   "Group chat": "Chats",
   "Group access": "Chats",
   "Edit profile": "My profiles",
@@ -194,7 +244,11 @@ function dock(screen) {
         btn(
           "tab:" + s,
           icon(navSymbols[i], 24) +
-            (i === 2 && account().activity && !seen ? '<i class="dot"></i>' : "") +
+            (i === 2 && hasActivity()
+              ? '<i class="dot" aria-label="New activity"></i>'
+              : i === 1
+                ? badge(account().unread.size)
+                : "") +
             (i === 3 ? "Profile" : s),
           screen === s ? "on" : "",
         ),
@@ -203,10 +257,13 @@ function dock(screen) {
     "</div>"
   );
 }
+function peerPhoto(i, size, live = false) {
+  return livePeer(i) || account().saved.has(i) ? ava(i, size, live) : icon("person.crop.circle", size);
+}
 function person(i, chat = false) {
   const list = account().messages[i] || [],
     msg = list.at(-1),
-    live = sharing && i < 3;
+    live = livePeer(i) && i < 3;
   const label = chat
     ? msg?.[2]
       ? "Ephemeral message"
@@ -214,15 +271,17 @@ function person(i, chat = false) {
     : !sharing
       ? "Sharing off"
       : live
-        ? "Direct connection"
-        : i < 5
+        ? "Direct Bluetooth link"
+        : livePeer(i)
           ? "Via 1 relay"
           : "Offline";
   return btn(
     (chat ? "chat:" : "person:") + i,
-    ava(i, 47, live) +
+    peerPhoto(i, 47, live) +
       `<span class="grow"><b>${portraits[i]}</b><small>${label}</small></span>` +
-      (chat ? "<time>9:" + (41 - i) + " AM</time>" : chevron()),
+      (chat
+        ? badge(account().unread.has(i) ? 1 : 0)
+        : (account().saved.has(i) ? "" : '<span class="newLabel">New</span>') + chevron()),
     "row",
   );
 }
@@ -230,7 +289,7 @@ function people(d) {
   const opts = ["Near Me", "Proximity", "People Met"];
   const list = account().peers.filter(
     (i) =>
-      (d.tab === 2 || (sharing && i < (d.tab ? 5 : 3))) &&
+      (d.tab === 2 ? account().saved.has(i) : livePeer(i) && i < (d.tab ? 5 : 3)) &&
       portraits[i].toLowerCase().includes(d.query.toLowerCase()),
   );
   const coords = [
@@ -240,7 +299,10 @@ function people(d) {
     [86, 68, 41],
     [37, 12, 39],
   ];
-  let radar = `<div class="radar"><div class="ring"></div><div class="ring inner"></div><div class="ring core"></div><i class="pin" style="top:16%;left:43%"></i><i class="pin" style="top:73%;left:79%"></i>${btn("network", icon("antenna.radiowaves.left.and.right", 32), "me", "Bluetooth status")}${list.map((i) => `<button class="sat" aria-label="${portraits[i]}" data-act="person:${i}" style="--x:${coords[i][0]}%;--y:${coords[i][1]}%">${ava(i, coords[i][2])}</button>`).join("")}</div>`;
+  const radar =
+    d.tab === 2
+      ? ""
+      : `<div class="radar"><div class="ring"></div><div class="ring inner"></div><div class="ring core"></div><i class="pin" style="top:16%;left:43%"></i><i class="pin" style="top:73%;left:79%"></i>${btn("network", icon("antenna.radiowaves.left.and.right", 32), "me", "Bluetooth status")}${list.map((i) => `<button class="sat" aria-label="${portraits[i]}" data-act="person:${i}" style="--x:${coords[i][0]}%;--y:${coords[i][1]}%">${ava(i, coords[i][2])}</button>`).join("")}</div>`;
   return (
     title(
       "People",
@@ -252,73 +314,101 @@ function people(d) {
       (d.search
         ? `<input class="field" placeholder="Find a person" aria-label="Find a person" data-key="query" value="${esc(d.query)}">`
         : "") +
-        (!sharing && d.tab !== 2
-          ? empty("eye.slash", "Sharing is off", "Turn on sharing to see nearby contacts.") +
-            btn("sharing", "Turn on sharing", "cta full")
-          : list.length
-            ? (d.tab !== 2 && !d.search ? radar : "") +
-              sub(["Direct connections", "Within two hops", "People met"][d.tab], list.length + " people") +
-              card(list.map((i) => person(i)).join("")) +
-              (d.tab === 1 ? hint("Direct connections and contacts reachable through one relay.") : "")
-            : empty(
-                "person.2",
-                "No contacts found",
-                d.query ? "Try another name." : "Saved profiles will appear here.",
-              )),
+        (!bluetooth && d.tab !== 2
+          ? offline(denied)
+          : !sharing && d.tab !== 2
+            ? empty("eye.slash", "Sharing is off", "Turn on sharing to see nearby people.") +
+              btn("sharing", "Turn on sharing", "cta full")
+            : list.length
+              ? (d.tab !== 2 && !d.search ? radar : "") +
+                sub(
+                  ["Direct Bluetooth links", "Within two hops", "People met"][d.tab],
+                  list.length + " people",
+                ) +
+                card(list.map((i) => person(i)).join("")) +
+                (d.tab === 1 ? hint("Profiles within one or two Bluetooth links.") : "")
+              : empty(
+                  "person.2",
+                  "No people found",
+                  d.query
+                    ? "Try another name."
+                    : d.tab === 2
+                      ? "Saved profiles will appear here."
+                      : "Shared profiles will appear when people are nearby.",
+                )),
     )
   );
 }
+function saveAction(i) {
+  const a = account();
+  if (!livePeer(i) || a.mutual?.has(i)) return "";
+  if (a.incoming.get(i) === "Save profiles") return link("Activity", "Review save request");
+  if (pending().get(i) === "Save profiles") return hint("Request sent");
+  return a.connected.has(i) ? btn("saveBoth", "Save profiles", "text full") : "";
+}
 function detail(d) {
-  if (!account().peers.includes(d.id))
-    return (
-      bar("Profile") + empty("person.2", "No saved profile", "Select a saved person to see their profile.")
-    );
+  if (
+    !account().peers.includes(d.id) ||
+    (!livePeer(d.id) && !account().saved.has(d.id) && !account().connected.has(d.id))
+  )
+    return bar("Profile") + empty("person.2", "Profile unavailable", "Select a person from the list.");
   const i = d.id,
-    live = sharing && i < 5;
+    live = livePeer(i),
+    a = account(),
+    saved = a.saved.has(i),
+    connected = a.connected.has(i);
+  const primary = connected
+    ? btn("chat:" + i, icon("bubble.left") + "Message", "cta")
+    : !live
+      ? ""
+      : pending().has(i)
+        ? hint("Request sent")
+        : a.incoming.has(i)
+          ? btn("go:Activity", "Review request", "cta")
+          : btn("connect", "Connect", "cta");
   return (
     '<div class="aura"></div>' +
     scroll(
       `<div class="profileHead">${bar("", round("about", "info.circle", "Profile details"))}
-      <div class="hero">${ava(i, 117)}<h1>${portraits[i]}</h1><span class="success">${icon("dot.radiowaves.left.and.right", 17)}${live ? (i < 3 ? "Direct connection" : "Via 1 relay") : "Offline"}</span></div></div>
- <div class="heroBtns">${btn("chat:" + i, icon("bubble.left") + "Message", "cta")}${btn("emoji", icon("face.smiling") + "Send Emoji", "secondary")}</div>` +
-        card(`<div class="bio"><h3>About</h3>${bios[i]}</div>`) +
-        (places[i]
-          ? sub("Last meeting") +
-            card(row("calendar", "April 18, 2026") + row("mappin.and.ellipse", places[i]))
-          : hint("Meeting details are private.")) +
-        card(row("number", "Profile ID", ids[i])),
+      <div class="hero">${peerPhoto(i, 117)}<h1>${portraits[i]}</h1><span class="success">${icon("dot.radiowaves.left.and.right", 17)}${live ? (i < 3 ? "Direct Bluetooth link" : "Via 1 relay") : "Offline"}</span></div></div>
+ <div class="heroBtns">${primary}${live ? btn("emoji", icon("face.smiling") + "Send Emoji", "secondary") : ""}</div>` +
+        (!saved && live
+          ? canSave(i)
+            ? btn("saveOne", "Save", "secondary full")
+            : hint("View only · Direct saving is off.")
+          : "") +
+        saveAction(i) +
+        (live || saved ? card(`<div class="bio"><h3>About</h3>${bios[i]}</div>`) : "") +
+        (saved
+          ? meetingAllowed(i)
+            ? sub("Last meeting") +
+              card(
+                row("calendar", i === 0 && !a.removed?.has(i) ? "April 18, 2026" : "Today") +
+                  (a.saved.get(i) ? row("mappin.and.ellipse", esc(a.saved.get(i))) : "") +
+                  btn("place", a.saved.get(i) ? "Edit place" : "Add place", "text row"),
+              )
+            : hint("Meeting details are private.")
+          : "") +
+        card(row("number", "Profile ID", ids[i])) +
+        btn("about", "Contact actions", "text full"),
     )
   );
 }
 function chats(d) {
   const a = account(),
-    g = a.group;
+    groups = Object.entries(a.groups);
   return (
     title(
       "Chats",
       round("join", "qrcode", "Join a group") + round("new", "square.and.pencil", "New conversation"),
     ) +
     scroll(
-      (g
-        ? sub("Groups") +
-          card(
-            btn(
-              "go:Group chat",
-              ava("group") +
-                `<span class="grow"><b>${esc(g.name)}</b><small>${g.access} group</small></span>` +
-                chevron(),
-              "row",
-            ),
-          )
+      (groups.length
+        ? sub("Groups") + card(groups.map(([id, g]) => groupRow(g, "group:" + id)).join(""))
         : "") +
         sub("Messages") +
-        card(
-          a.peers
-            .filter((i) => a.messages[i])
-            .map((i) => person(i, true))
-            .join(""),
-        ) +
-        (!a.peers.length
+        card([...a.connected].map((i) => person(i, true)).join("")) +
+        (!groups.length && !a.connected.size
           ? empty("bubble.left", "No chats yet", "Meet people nearby or create a group.")
           : "") +
         btn("go:New group", icon("plus", 18) + "Create group", "secondary full"),
@@ -326,68 +416,93 @@ function chats(d) {
   );
 }
 function conversation(d, group) {
-  const i = group ? "group" : d.id,
+  const i = group ? d.group : d.id,
     a = account(),
-    g = a.group;
+    g = groupFor(d);
   if (group && !g) return bar("Group chat") + btn("go:New group", "Create a group", "secondary");
-  if (!group && !a.peers.includes(i))
+  if (!group && !a.connected.has(i))
     return bar("Messages") + empty("bubble.left", "No conversation", "Select someone from People.");
   const messages = a.messages[i] || [];
-  const live = sharing && (group || i < 5);
+  const live = sharing && bluetooth && (group || livePeer(i));
   const label = group ? esc(g.name) : portraits[i],
     target = group ? "go:Group access" : "person:" + i;
   const pad = layout === "Tabletop" && ["Conversation", "Group chat"].includes(d.screen);
   const feed = messages
     .map((m, j) => {
+      const author = group ? j % 2 : i;
+      if (!m[0] && blocked().has(author)) return "";
       if (m[2]) d.read.add(m);
-      return `<div class="bubbleline ${m[0] ? "out" : ""} ${m[2] ? "temp" : ""}">${m[0] ? "" : ava(group ? j % 3 : i, 28)}<div class="bubble">${m[2] ? icon("timer", 16) + " " : ""}${messageText(m[1])}</div></div>`;
+      return `<div class="bubbleline ${m[0] ? "out" : ""} ${m[2] ? "temp" : ""}">${m[0] ? "" : group ? ava(author, 28) : peerPhoto(author, 28)}<div class="bubble">${m[2] ? icon("timer", 16) + " " : ""}${messageText(m[1])}</div></div>${m[0] && (m[3] || j === messages.length - 1) ? `<div class="receipt" data-index="${j}">${m[3] || (group ? "Sent" : "Delivered")}${m[3] === "Not delivered" && live ? btn("retry:" + j, "Retry", "text") : ""}</div>` : ""}`;
     })
     .join("");
-  return `<div class="bar">${round("back", "chevron.left", "Back")}${btn(target, ava(i, 39, !group && live) + `<span><b>${label}</b><small class="success">${live ? (group ? g.access + " group" : i < 3 ? "Direct connection" : "Via 1 relay") : "Offline"}</small></span>`, "contact")}${round(group ? target : "privacy", "info.circle", "Conversation info")}</div>
+  return `<div class="bar">${round("back", "chevron.left", "Back")}${btn(target, (group ? portrait(g, 39) : peerPhoto(i, 39, live)) + `<span class="grow"><b dir="auto">${label}</b><small class="success">${group ? g.access + " group" + (live ? "" : " · Offline") : live ? (i < 3 ? "Direct Bluetooth link" : "Via 1 relay") : "Offline"}</small></span>`, "contact")}${round(group ? target : "privacy", "info.circle", "Conversation info")}</div>
  <div class="scroll feed"><div class="meta">${icon(group && g.access === "Public" ? "lock.open" : "lock", 14)}${group && g.access === "Public" ? "Public group" : "End-to-end encrypted"}</div>
+ ${group ? groupDescription(g) : ""}
  <div class="meta">Today, 9:32 AM</div>${feed}
- ${messages.at(-1)?.[0] ? '<div class="receipt">Delivered</div>' : ""}
+ ${group ? "" : saveAction(i)}
  ${messages.some((m) => m[2]) ? '<div class="meta">' + icon("timer", 15) + "Ephemeral messages disappear when you leave.</div>" : ""}</div>
  <div class="composeArea">${btn("mode", icon(d.temp ? "timer" : "calendar", 16) + (d.temp ? "Ephemeral" : "Standard") + icon("chevron.down", 12), "mode " + (d.temp ? "on" : ""))}
- <div class="composer"><div class="entry">${pad ? `<textarea aria-label="Message" data-key="draft" placeholder="${live ? "Message" : "Unavailable offline"}" ${live ? "" : "disabled"}>${esc(d.drafts[i] || "")}</textarea>` : `<input aria-label="Message" data-key="draft" value="${esc(d.drafts[i] || "")}" placeholder="${live ? "Message" : "Unavailable offline"}" ${live ? "" : "disabled"}>`}<button data-act="send" aria-label="Send message" class="cta" ${live ? "" : "disabled"}>${icon("arrow.up", 20)}</button></div></div></div>`;
+ ${d.temp ? hint("Unread messages expire 24 hours after sending. Screenshots are possible.") : ""}<div class="composer"><div class="entry">${pad ? `<textarea aria-label="Message" data-key="draft" placeholder="${live ? "Message" : "Unavailable offline"}" ${live ? "" : "disabled"}>${esc(d.drafts[i] || "")}</textarea>` : `<input aria-label="Message" data-key="draft" value="${esc(d.drafts[i] || "")}" placeholder="${live ? "Message" : "Unavailable offline"}" ${live ? "" : "disabled"}>`}<button data-act="send" aria-label="Send message" class="cta" ${live ? "" : "disabled"}>${icon("arrow.up", 20)}</button></div></div></div>`;
 }
 function activity() {
   const a = account();
+  const items =
+    (a.emoji != null
+      ? card(
+          btn(
+            "person:" + a.emoji,
+            ava(a.emoji) +
+              `<span class="grow"><b>${portraits[a.emoji]} sent you 👋</b><small>${a.connected.has(a.emoji) ? "Profile interaction" : "Not connected"}</small></span>` +
+              chevron(),
+            "row",
+          ),
+        )
+      : "") +
+    [...a.incoming]
+      .map(([i, type]) =>
+        card(
+          btn(
+            "person:" + i,
+            ava(i) +
+              `<span class="grow"><b>${portraits[i]}</b><small>${type === "Connect" ? "Wants to connect" : "Wants to save both profiles"}</small></span>` +
+              chevron(),
+            "row",
+          ) +
+            hint(
+              type === "Connect"
+                ? "Accept to chat without saving either profile."
+                : "Accept to save each other’s profiles. Your settings stay the same for everyone else.",
+            ) +
+            `<div class="heroBtns">${btn("decline:" + i, "Decline", "secondary")}${btn("approve:" + i, "Accept", "cta")}</div>`,
+        ),
+      )
+      .join("") +
+    [...pending()]
+      .map(([i, type]) => card(row("person.2", portraits[i] + " · " + type, "Request sent")))
+      .join("") +
+    Object.entries(a.groups)
+      .map(([id, g]) => (g.requests && g.applicant && !g.member ? requestCard(g, id) : ""))
+      .join("");
   return (
     title("Activity", round("notifications", "bell", "Notification settings")) +
     scroll(
-      !a.activity
-        ? empty("bell", "All caught up", "New interactions will appear here.")
-        : sub("Today") +
-            card(
-              btn(
-                "person:0",
-                ava(0) +
-                  '<span class="grow"><b>Maya sent you 👋</b><small>Profile interaction · 9:25 AM</small></span>' +
-                  chevron(),
-                "row",
-              ),
-            ) +
-            (a.group?.requests ? sub("Group requests") + requestCard() : "") +
-            hint("Alerts on your lock screen hide names, emoji and message content."),
+      items
+        ? sub("Today") + items + hint("Alerts on your lock screen hide names, emoji and message content.")
+        : empty("bell", "All caught up", "New interactions will appear here."),
     )
   );
 }
-function requestCard() {
+function requestCard(g, id) {
   return card(
-    '<div class="row">' +
+    groupRow(g, "access:" + id) +
+      '<div class="row">' +
       ava(2) +
       '<span class="grow"><b>Sofia Park</b><small>' +
-      esc(account().group.name) +
-      " · " +
-      (resolved || "Wants to join") +
+      (g.resolved || "Wants to join") +
       "</small></span></div>" +
-      (resolved
+      (g.resolved
         ? ""
-        : '<div class="heroBtns" style="margin:0 14px 14px">' +
-          btn("resolve:Declined", "Decline", "secondary") +
-          btn("resolve:Approved", "Approve", "cta") +
-          "</div>"),
+        : `<div class="heroBtns">${btn("denyGroup:" + id, "Decline", "secondary")}${btn("approveGroup:" + id, "Approve", "cta")}</div>`),
   );
 }
 function myProfiles() {
@@ -416,17 +531,22 @@ function myProfiles() {
         card(
           btn("notifications", icon("bell") + "Notifications", "row") +
             btn("privacy", icon("lock") + "Message privacy", "row") +
-            btn("network", icon("antenna.radiowaves.left.and.right") + "Bluetooth mesh", "row"),
+            btn("network", icon("antenna.radiowaves.left.and.right") + "Bluetooth mesh", "row") +
+            btn("blocked", icon("person.2") + "Blocked people", "row"),
         ),
     )
   );
 }
+function photoControl(p) {
+  return `<div class="hero">${portrait(p, 92)}<div>${btn("photos", icon("photo", 17) + "Choose photo", "text full")}</div></div>`;
+}
 function editor(d, create) {
-  const p = (d.edit ??= create ? { name: "", photo: 4, bio: "", permission: false } : { ...user() });
+  const p = (d.edit ??= create ? { name: "", photo: 4, bio: "", ...defaults } : { ...user() });
   return (
     bar(create ? "Create profile" : "Edit profile", btn("save", "Save", "text")) +
     scroll(
       profileFields(p) +
+        (!create ? btn("deleteProfile", "Delete my profile", "danger text full") : "") +
         (expanded()
           ? ""
           : sub("Public preview") +
@@ -436,7 +556,7 @@ function editor(d, create) {
 }
 function profileFields(p) {
   return (
-    `<div class="hero">${portrait(p, 92)}<div>${btn("photos", icon("photo", 17) + "Choose photo", "text full")}</div></div>
+    `${photoControl(p)}
  <label class="form">Username<input class="field" data-key="username" maxlength="40" value="${esc(p.name)}" placeholder="Your display name"></label>
  <div class="form">Bio</div>
  <div class="bioBox">
@@ -447,49 +567,104 @@ function profileFields(p) {
  </div>
  <div class="bioEmoji" hidden>${["👋", "😊", "❤️", "✨", "☕️", "📷", "🌊", "🌻", "🎨", "🔥", "🚲", "🌍"].map((e) => btn("insert:" + e, e)).join("")}</div>
  <div class="bioInput" contenteditable="true" role="textbox" aria-label="Bio" aria-multiline="true" data-key="bio">${p.bio}</div></div>` +
-    card(toggle("Allow meeting details", "permission", p.permission)) +
-    hint("Allow others to save when and where they met you.")
+    card(toggle("Let others save when and where we met", "permission", p.permission)) +
+    hint("Applies to future meetings. Saved details stay unchanged.") +
+    card(toggle("Allow saving", "saving", p.saving)) +
+    hint(
+      "When off, neither of you can save the other’s profile unless you both agree after connecting. Existing copies stay unchanged.",
+    ) +
+    card(
+      `<label class="row"><span class="grow">Default message type</span><select data-key="temp"><option>Standard</option><option ${p.temp ? "selected" : ""}>Ephemeral</option></select></label>`,
+    ) +
+    hint("Only you see this choice. You can change it for each message.")
   );
 }
-function newGroup(d) {
+function groupDescription(g) {
+  return g.access === "Public" && g.description
+    ? `<span class="groupDescription" dir="auto">${esc(g.description)}</span>`
+    : "";
+}
+function groupRow(g, action) {
+  return btn(
+    action,
+    portrait(g) +
+      `<span class="grow groupText"><b dir="auto">${esc(g.name)}</b><small>${g.access} group</small>${groupDescription(g)}</span>` +
+      badge(account().unread.has(action.split(":")[1]) ? 1 : 0) +
+      chevron(),
+    "row",
+  );
+}
+function groupHeader(g, role = "") {
+  return `<div class="hero groupText">${portrait(g, 78)}<h2 dir="auto">${esc(g.name)}</h2>
+    ${hint(g.access + " group" + role)}${groupDescription(g)}</div>`;
+}
+function visibility(g) {
+  if (g.access === "Public") return hint("Anyone nearby can see the image, name and description.");
+  return hint(
+    "While requests are on, anyone nearby can see the image and name. Only admins can grant access.",
+  );
+}
+const utf8 = new TextEncoder();
+const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+function groupText(value, limit) {
+  const clean = value.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "");
+  let bytes = 0;
+  for (const { segment, index } of characters.segment(clean)) {
+    bytes += utf8.encode(segment).length;
+    if (bytes > limit) return clean.slice(0, index);
+  }
+  return clean;
+}
+function groupEditor(d, editing) {
+  const currentGroup = groupFor(d);
+  if (editing && (!currentGroup || currentGroup.member || (d.original && d.original !== currentGroup)))
+    return bar("Edit group") + hint("This group is no longer available to edit.");
+  if (editing) d.original = currentGroup;
+  const g = (d.edit ??= editing ? { ...currentGroup } : { name: "", photo: "assets/orbit.png" });
   return (
-    bar("New group") +
+    bar(editing ? "Edit group" : "New group") +
     scroll(
-      `<label class="form">Group name<input class="field" maxlength="48" data-key="name" placeholder="Name your group" value="${esc(d.name)}"></label>` +
-        sub("Who can join?") +
-        card(
-          ["Public", "Private"]
-            .map((v) =>
-              btn(
-                "select:" + v,
-                icon(v === "Public" ? "lock.open" : "lock") +
-                  `<span class="grow"><b>${v}</b><small>${v === "Public" ? "Anyone on the mesh" : "Admin approval or QR invitation"}</small></span>` +
-                  (v === d.selected ? icon("checkmark") : ""),
-                "row",
-              ),
-            )
-            .join(""),
-        ) +
-        (d.selected === "Private" ? card(toggle("Allow access requests", "requests", d.requests)) : "") +
-        btn("create", "Create group", "cta full"),
+      photoControl(g) +
+        `<label class="form">Group name<input class="field" dir="auto" data-key="name" placeholder="Name your group" value="${esc(g.name)}"></label>` +
+        (editing
+          ? hint(g.access + " group")
+          : sub("Who can join?") +
+            card(
+              ["Public", "Private"]
+                .map((v) =>
+                  btn(
+                    "select:" + v,
+                    icon(v === "Public" ? "lock.open" : "lock") +
+                      `<span class="grow"><b>${v}</b><small>${v === "Public" ? "Anyone on the mesh" : "Admin approval or QR invitation"}</small></span>` +
+                      (v === g.access ? icon("checkmark") : ""),
+                    "row",
+                  ),
+                )
+                .join(""),
+            )) +
+        (g.access === "Public"
+          ? `<label class="form">Description (optional)<small class="byteCount">${utf8.encode(g.description || "").length} / 240 bytes</small>
+              <textarea dir="auto" class="field" data-key="description" placeholder="What’s this group about?">${esc(g.description || "")}</textarea></label>`
+          : g.access && !editing
+            ? card(toggle("Allow access requests", "requests", g.requests))
+            : "") +
+        (g.access ? visibility(g) : "") +
+        (editing ? btn("saveGroup", "Save", "cta full") : btn("create", "Create group", "cta full")),
     )
   );
 }
 function access(d) {
-  const g = account().group;
+  const g = groupFor(d);
   if (!g) return bar("Group access") + btn("go:New group", "Create a group", "secondary");
-  const privacy = card(btn("groupPrivacy", icon("lock") + "Message privacy" + chevron(), "row"));
-  if (g.member) return bar("Group access") + card(row("lock", esc(g.name), "Member")) + privacy;
+  const privacy = card(
+    btn("members", icon("person.2") + "Members" + chevron(), "row") +
+      btn("groupPrivacy", icon("lock") + "Message privacy" + chevron(), "row"),
+  );
+  if (g.member) return bar("Group access") + scroll(groupHeader(g, " · Member") + privacy);
   return (
-    bar("Group access") +
+    bar("Group access", btn("go:Edit group", "Edit", "text")) +
     scroll(
-      '<div class="hero">' +
-        ava("group", 78) +
-        "<h2>" +
-        esc(g.name) +
-        '</h2><p class="hint">' +
-        g.access +
-        " group · You’re an admin</p></div>" +
+      groupHeader(g, " · You’re an admin") +
         privacy +
         (g.access === "Public"
           ? hint("Anyone on the mesh can join and read messages.")
@@ -497,10 +672,8 @@ function access(d) {
               btn("invite", icon("qrcode") + "Invite in person", "row") +
                 toggle("Allow requests", "allow", g.requests),
             ) +
-            hint(
-              "Scan an invitation together over a direct Bluetooth connection. Only admins can grant access.",
-            ) +
-            (g.requests && account().activity ? sub("Requests") + requestCard() : "")) +
+            visibility(g) +
+            (g.requests && g.applicant ? sub("Requests") + requestCard(g, d.group) : "")) +
         btn("go:Group chat", "Open group chat", "cta full"),
     )
   );
@@ -513,13 +686,14 @@ function walkthrough() {
     sharing,
     bluetooth,
     notices,
-    seen,
-    resolved,
+    denied,
     layout,
-    profileCount: profiles.length,
+    profiles: [...profiles],
+    accounts: [...accounts],
   };
-  profiles.length = demoSession.profileCount;
-  accounts.splice(demoSession.profileCount);
+  profiles.length = accounts.length = 0;
+  current = 0;
+  sharing = false;
   flow = $("#flow").value = "Onboarding";
   if (layout === "Overview") layout = "Folded";
   devices = [{ ...state("Welcome"), onboarding: true, permissions: {}, share: false }];
@@ -593,7 +767,7 @@ function introduction(d) {
           ? "prompt:notices"
           : "next";
   } else {
-    const p = (d.edit ??= { name: "", photo: 4, bio: "", permission: false });
+    const p = (d.edit ??= { name: "", photo: 4, bio: "", ...defaults });
     visual = preview(p);
     body =
       "<h1>Create your profile</h1>" +
@@ -622,12 +796,76 @@ function promptSheet(d) {
   <small>Simulated iOS request</small><h2>${title}</h2><p>${why}</p>
   <div>${btn("decide:no", "Don’t Allow", "text")}${btn("decide:yes", "Allow", "text")}</div></section></div>`;
 }
-let bluetooth = true;
+let bluetooth = true,
+  denied = false;
+function offline(accessDenied) {
+  return (
+    empty(
+      "antenna.radiowaves.left.and.right",
+      accessDenied ? "Bluetooth access denied" : "Bluetooth is off",
+      accessDenied
+        ? "Allow Bluetooth for Orbit in Settings to discover people and chat."
+        : "Turn on Bluetooth in Settings to discover people and chat.",
+    ) + btn("settings", "Open Settings", "cta full")
+  );
+}
+const covers = {
+  Locked: ["Orbit is locked", "Use Face ID, Touch ID or your device passcode to continue."],
+  "Unlock failed": ["Unlock failed", "Try again with biometrics or your device passcode."],
+  "Set a passcode": ["Set a passcode", "Set a device passcode in Settings before opening Orbit."],
+  "App switcher": ["Orbit", ""],
+  Recording: ["Content hidden", "Stop recording, sharing or mirroring your screen to return to Orbit."],
+};
+function cover(s) {
+  return (
+    '<div class="cover">' +
+    icon("lock", 46) +
+    "<h2>" +
+    covers[s][0] +
+    "</h2>" +
+    hint(covers[s][1]) +
+    (s === "Locked" || s === "Unlock failed"
+      ? btn("unlock", s === "Locked" ? "Unlock" : "Try again", "cta full")
+      : s === "Set a passcode"
+        ? btn("passcode", "Open Settings", "cta full")
+        : "") +
+    "</div>"
+  );
+}
+const confirmations = {
+  remove: [
+    "Remove contact",
+    "This erases the saved profile, meeting details, connection and chat on this device. You can’t recover them from a backup.",
+  ],
+  end: ["End connection", "You’ll need to connect again to chat. Any saved contact stays in People Met."],
+  block: [
+    "Block",
+    "This ends the connection and hides this person for this profile. They won’t be notified.",
+  ],
+  deleteProfile: [
+    "Delete my profile",
+    "This permanently deletes this profile, its contacts, chats, groups and keys. There’s no backup and you can’t recover it. Copies on other devices remain.",
+  ],
+  leave: ["Leave group", "You’ll lose access to future messages."],
+  kick: ["Remove member", "This person will lose access to future messages."],
+  promote: ["Make admin", "This person will be able to manage group settings and members."],
+};
+function members(g) {
+  return (g.members ??= [
+    { id: 0, admin: g.member },
+    { id: 1, admin: false },
+  ]);
+}
+
 function photoStylePicker(candidate) {
   const styles = ["Original", "Animation", "Illustration", "Sketch"];
   return `<div class="photoStyles" role="group" aria-label="Style with Apple Intelligence">
-    ${styles.map((style) => `<button data-act="stylePhoto:${style}" aria-pressed="${style === candidate.photoStyle}">
-      ${ava(candidate.photo, 48, false, style)}${style}</button>`).join("")}
+    ${styles
+      .map(
+        (style) => `<button data-act="stylePhoto:${style}" aria-pressed="${style === candidate.photoStyle}">
+      ${ava(candidate.photo, 48, false, style)}${style}</button>`,
+      )
+      .join("")}
   </div>`;
 }
 function sheet(d) {
@@ -636,131 +874,249 @@ function sheet(d) {
   if (d.onboarding && ["bluetooth", "notices"].includes(a)) return promptSheet(d);
   let t = "",
     body = "";
-  switch (a) {
-    case "emoji":
-      t = "Send Emoji";
-      body =
-        hint("Only " + portraits[d.id] + " will see this interaction.") +
-        '<div class="emoji">' +
-        ["👋", "😊", "❤️", "🙌", "✨", "🔥", "👏", "☕️", "🤝", "🌻", "😎", "👋🏽"]
-          .map((e) => btn("react:" + e, e))
-          .join("") +
-        "</div>";
-      break;
-    case "mode":
-      t = "Message lifetime";
-      body =
-        card(
-          btn("lifetime:0", icon("calendar") + "Standard · Up to 90 days", "row") +
-            btn("lifetime:1", icon("timer") + "Ephemeral · View once", "row"),
-        ) + hint("An ephemeral message disappears when the reader leaves. Screenshots are still possible.");
-      break;
-    case "network":
-      t = "Bluetooth mesh";
-      body =
-        card(
-          toggle("Bluetooth", "bluetooth", bluetooth) +
-            row(
-              "dot.radiowaves.left.and.right",
-              "Direct links",
-              sharing ? account().peers.filter((i) => i < 3).length : "Hidden",
-            ) +
-            row("arrow.triangle.2.circlepath", "Live relay", bluetooth ? "Automatic" : "Off"),
-        ) +
-        hint(
-          "Rings show connections, not physical distance. Relays never save undelivered messages. Bluetooth activity can be detected.",
-        );
-      break;
-    case "notifications":
-      t = "Notifications";
-      body =
-        card(toggle("Local alerts", "notices", notices)) +
-        hint("Generic alerts keep names and messages private. Unread items stay in Orbit.") +
-        card(row("bell", "Orbit", "New interaction"));
-      break;
-    case "groupPrivacy":
-    case "privacy":
-      t = "Message privacy";
-      body =
-        (a === "groupPrivacy"
-          ? hint(
-              account().group.access === "Public"
-                ? "Anyone on the mesh can join this public group and read messages."
-                : "Only members of this private group can read its end-to-end encrypted messages.",
-            )
-          : "") +
-        card(row("calendar", "Standard", "Up to 90 days") + row("timer", "Ephemeral", "First viewing")) +
-        hint(
-          "The sender chooses for each message. Ephemeral messages disappear when you leave after reading. Each group member reads independently. Orbit cannot prevent screenshots.",
-        );
-      break;
-    case "new":
-      t = "New conversation";
-      body =
-        card(
-          account()
-            .peers.slice(0, 5)
-            .map((i) => person(i))
-            .join(""),
-        ) + btn("go:New group", "Create group", "cta full");
-      break;
-    case "photos":
-      t = "Choose photo";
-      body =
-        btn("library", "Photo Library", "text full") +
-        btn("camera", "Take Photo", "text full");
-      break;
-    case "camera":
-      t = "Take Photo";
-      body = ava(3, 168) + hint("Simulated camera") + btn("photo:camera", "Take Photo", "cta full");
-      break;
-    case "reviewPhoto":
-      t = "Review photo";
-      body =
-        portrait(d.candidate, layout === "Tabletop" ? 82 : 120) +
-        '<h3 class="styleTitle">Style with Apple Intelligence</h3>' +
-        photoStylePicker(d.candidate) +
-        hint("Simulated previews") +
-        '<div class="heroBtns">' +
-        (d.candidate.camera ? btn("camera", "Retake", "secondary") : "") +
-        btn("usePhoto", "Use Photo", "cta") +
-        "</div>";
-      break;
-    case "library":
-      t = "Photo Library";
-      body =
-        '<div class="emoji">' +
-        portraits.map((p, i) => btn("photo:" + i, ava(i, 50), "", p)).join("") +
-        "</div>";
-      break;
-    case "about":
-      t = "Profile details";
-      body =
-        card(
-          row("number", "Profile ID", ids[d.id]) +
-            row("lock", "Meeting details", places[d.id] ? "Allowed" : "Private"),
-        ) + hint("This profile is saved only for " + esc(user().name) + ".");
-      break;
-    case "join":
-    case "invite":
-      t = a === "join" ? "Join a group" : "Invite in person";
-      body =
-        '<div class="hero">' +
-        icon("qrcode", 116) +
-        "</div>" +
-        hint("Demo invitation · A single-use code requires both devices to be together over Bluetooth.") +
-        (a === "join"
-          ? btn("scan", "Simulate scan", "cta full") +
-            (account().group?.requests ? btn("ask", "Request access", "secondary full") : "")
-          : btn("close", "Done", "cta full"));
-      break;
-    case "confirm":
-      t = "Confirm invitation";
-      body =
-        hint("Join Photo Walks as " + esc(user().name) + "?") +
-        btn("accept", "Join private group", "cta full");
-      break;
-  }
+  const g = groupFor(d),
+    acc = account(),
+    i = d.id;
+  if (confirmations[a]) {
+    const [label, copy] = confirmations[a];
+    const who = a === "deleteProfile" ? esc(user().name) : a === "leave" ? "" : portraits[d.member ?? i];
+    t = label;
+    body =
+      (["leave", "kick", "promote"].includes(a) ? groupHeader(g) : "") +
+      "<h3>" +
+      who +
+      "</h3>" +
+      hint(copy) +
+      btn("confirmAction:" + a, label, "secondary full " + (a === "promote" ? "" : "danger")) +
+      btn("close", "Cancel", "text full");
+  } else
+    switch (a) {
+      case "members":
+        t = "Members";
+        body =
+          groupHeader(g) +
+          card(
+            row("person.crop.circle", "You", g.member ? "Member" : "Admin") +
+              members(g)
+                .filter((m) => !blocked().has(m.id))
+                .map((m) => {
+                  const info =
+                    ava(m.id) +
+                    `<span class="grow">${portraits[m.id]}</span><small>${m.admin ? "Admin" : "Member"}</small>`;
+                  return g.member
+                    ? '<div class="row">' + info + "</div>"
+                    : btn("member:" + m.id, info + chevron(), "row");
+                })
+                .join(""),
+          ) +
+          btn("leave", "Leave group", "danger text full");
+        break;
+      case "member":
+        t = "Manage member";
+        body =
+          "<h3>" +
+          portraits[d.member] +
+          "</h3>" +
+          (!members(g).find((m) => m.id === d.member)?.admin
+            ? btn("promote", "Make admin", "text full")
+            : "") +
+          btn("kick", "Remove member", "danger text full");
+        break;
+      case "blocked":
+        t = "Blocked people";
+        body =
+          hint("Only for " + esc(user().name)) +
+          (blocked().size
+            ? card(
+                [...blocked()]
+                  .map((id) =>
+                    btn(
+                      "unblock:" + id,
+                      `<span class="grow">${portraits[id]}</span><span class="text">Unblock</span>`,
+                      "row",
+                    ),
+                  )
+                  .join(""),
+              )
+            : hint("No blocked people."));
+        break;
+      case "place":
+        t = acc.saved.get(i) ? "Edit place" : "Add place";
+        body =
+          `<input class="field" aria-label="Meeting place" placeholder="Where did you meet?" data-key="place" value="${esc(d.place)}">` +
+          btn("savePlace", "Save", "cta full");
+        break;
+      case "settings":
+        t = "Settings";
+        body =
+          hint("Simulated iOS Settings") +
+          btn(
+            "restore",
+            denied || d.screen === "Access denied" ? "Allow Bluetooth" : "Turn on Bluetooth",
+            "cta full",
+          );
+        break;
+      case "passcode":
+        t = "Settings";
+        body = hint("Simulated iOS Settings") + btn("lock", "Set device passcode", "cta full");
+        break;
+      case "emoji":
+        t = "Send Emoji";
+        body =
+          hint("Only " + portraits[d.id] + " will see this interaction.") +
+          '<div class="emoji">' +
+          ["👋", "😊", "❤️", "🙌", "✨", "🔥", "👏", "☕️", "🤝", "🌻", "😎", "👋🏽"]
+            .map((e) => btn("react:" + e, e))
+            .join("") +
+          "</div>";
+        break;
+      case "mode":
+        t = "Message lifetime";
+        body =
+          card(
+            btn("lifetime:0", icon("calendar") + "Standard · Up to 90 days", "row") +
+              btn("lifetime:1", icon("timer") + "Ephemeral · View once", "row"),
+          ) +
+          hint(
+            "Unread ephemeral messages are deleted 24 hours after sending. Once viewed, they disappear when the reader leaves. Screenshots are possible.",
+          );
+        break;
+      case "network":
+        t = "Bluetooth mesh";
+        body =
+          card(
+            (!bluetooth ? offline(denied) : row("antenna.radiowaves.left.and.right", "Bluetooth", "On")) +
+              row(
+                "dot.radiowaves.left.and.right",
+                "Direct links",
+                sharing ? account().peers.filter((i) => i < 3).length : "Hidden",
+              ) +
+              row("arrow.triangle.2.circlepath", "Live relay", bluetooth ? "Automatic" : "Off"),
+          ) +
+          hint(
+            "Rings show connections, not physical distance. Relays never save undelivered messages. Bluetooth activity can be detected.",
+          );
+        break;
+      case "notifications":
+        t = "Notifications";
+        body =
+          card(toggle("Local alerts", "notices", notices)) +
+          hint("Generic alerts keep names and messages private. Unread items stay in Orbit.") +
+          card(row("bell", "Orbit", "New interaction"));
+        break;
+      case "groupPrivacy":
+      case "privacy":
+        t = "Message privacy";
+        body =
+          (a === "groupPrivacy"
+            ? hint(
+                g.access === "Public"
+                  ? "Anyone on the mesh can join this public group and read messages."
+                  : "Only members of this private group can read its end-to-end encrypted messages.",
+              )
+            : "") +
+          card(row("calendar", "Standard", "Up to 90 days") + row("timer", "Ephemeral", "First viewing")) +
+          hint(
+            "The sender chooses for each message. Unread ephemeral messages are deleted 24 hours after they were sent. Ephemeral messages disappear when you leave after reading. Each group member reads independently. Orbit cannot prevent screenshots.",
+          );
+        break;
+      case "new":
+        t = "New conversation";
+        body =
+          (acc.connected.size ? "" : hint("Connect with someone in People to start a chat.")) +
+          card([...acc.connected].map((i) => person(i)).join("")) +
+          btn("go:New group", "Create group", "cta full");
+        break;
+      case "photos":
+        t = "Choose photo";
+        body = btn("library", "Photo Library", "text full") + btn("camera", "Take Photo", "text full");
+        break;
+      case "camera":
+        t = "Take Photo";
+        body = ava(3, 168) + hint("Simulated camera") + btn("photo:camera", "Take Photo", "cta full");
+        break;
+      case "reviewPhoto":
+        t = "Review photo";
+        body =
+          portrait(d.candidate, layout === "Tabletop" ? 82 : 120) +
+          '<h3 class="styleTitle">Style with Apple Intelligence</h3>' +
+          photoStylePicker(d.candidate) +
+          card(
+            ["Enhance", "Replace background"]
+              .map((label, i) =>
+                btn(
+                  "stylePhoto:" + (i ? "Background" : "Enhanced"),
+                  label + (d.candidate.photoStyle === (i ? "Background" : "Enhanced") ? " ✓" : ""),
+                  "row text",
+                ),
+              )
+              .join(""),
+          ) +
+          hint("Simulated previews · Choose Original to reset.") +
+          '<div class="heroBtns">' +
+          (d.candidate.camera ? btn("camera", "Retake", "secondary") : "") +
+          btn("usePhoto", "Use Photo", "cta") +
+          "</div>";
+        break;
+      case "library":
+        t = "Photo Library";
+        body =
+          '<div class="emoji">' +
+          btn("photo:sunset", ava(sunset, 50), "", "Sunset") +
+          portraits.map((p, i) => btn("photo:" + i, ava(i, 50), "", p)).join("") +
+          "</div>";
+        break;
+      case "about":
+        t = "Profile details";
+        body =
+          card(
+            row("number", "Profile ID", ids[d.id]) +
+              row("lock", "Meeting details", meetingAllowed(i) ? "Allowed" : "Private") +
+              (acc.saved.has(i) ? btn("remove", "Remove contact", "row danger") : "") +
+              (acc.connected.has(i) ? btn("end", "End connection", "row danger") : "") +
+              btn("block", "Block", "row danger"),
+          ) + hint(acc.saved.has(i) ? "Saved for " + esc(user().name) + "." : "Not saved.");
+        break;
+      case "join":
+        t = "Join a group";
+        body =
+          card(
+            nearbyGroups
+              .map((g, i) =>
+                Object.values(acc.groups).some((joined) => joined.source === i) ||
+                (g.access === "Private" && !g.requests)
+                  ? ""
+                  : groupRow(g, "reviewGroup:" + i),
+              )
+              .join(""),
+          ) + btn("scan", icon("qrcode") + "Simulate scan", "secondary full");
+        break;
+      case "invite":
+        t = "Invite in person";
+        body =
+          groupHeader(g) +
+          icon("qrcode", 116) +
+          hint("Demo invitation · A single-use code requires both devices to be together over Bluetooth.") +
+          btn("close", "Done", "cta full");
+        break;
+      case "confirm": {
+        const g = d.joining;
+        const request = g.access === "Private" && !d.scanned;
+        t = d.scanned ? "Confirm invitation" : "Group details";
+        body =
+          groupHeader(g) +
+          hint(
+            g.access === "Public"
+              ? "Anyone on the mesh can join and read messages."
+              : "Only members can read messages. An admin must approve access.",
+          ) +
+          hint("Continue as " + esc(user().name)) +
+          (request
+            ? btn("ask", "Request access", "cta full")
+            : btn("accept", "Join " + g.access.toLowerCase() + " group", "cta full"));
+        break;
+      }
+    }
   return `<div class="sheetBg"><section role="dialog" aria-label="${t}" class="sheet"><div class="bar"><span class="gap"></span><h2>${t}</h2>${round("close", "xmark", "Close")}</div>${body}</section></div>`;
 }
 function content(s, d) {
@@ -783,7 +1139,8 @@ function content(s, d) {
     case "Edit profile":
       return editor(d, s === "Create profile");
     case "New group":
-      return newGroup(d);
+    case "Edit group":
+      return groupEditor(d, s === "Edit group");
     case "Group access":
       return access(d);
     default:
@@ -807,7 +1164,7 @@ function wide(d) {
   let detail = s;
   if (s === "People" || s === "Activity")
     detail = account().peers.length && (s === "Activity" || sharing || d.tab === 2) ? "Profile" : "";
-  if (s === "Chats") detail = account().peers.length ? "Conversation" : account().group ? "Group chat" : "";
+  if (s === "Chats") detail = account().connected.size ? "Conversation" : groupFor(d) ? "Group chat" : "";
   if (s === "My profiles") detail = "My preview";
   const focusMode = d.expanded && layout === "Unfolded" && !alias.includes(s) && !edit;
   const composing = layout === "Tabletop" && ["Conversation", "Group chat"].includes(s);
@@ -819,7 +1176,7 @@ function wide(d) {
       ? preview(user())
       : detail
         ? pane(detail, d, "detail")
-        : `<div class="pane">${empty("person.2", "No selection", "Saved contacts and conversations will appear here.")}</div>`;
+        : `<div class="pane">${empty("person.2", "No selection", "Select someone or a conversation.")}</div>`;
   const expandButton =
     layout === "Unfolded" && !edit && !alias.includes(s)
       ? round(
@@ -834,7 +1191,15 @@ function wide(d) {
 }
 function device(d, j) {
   const s = d.screen;
-  const body = d.onboarding ? introduction(d) : expanded() ? wide(d) : pane(s, d);
+  const body = covers[s]
+    ? cover(s)
+    : ["Bluetooth off", "Access denied"].includes(s)
+      ? '<div class="pane">' + title("People") + scroll(offline(s === "Access denied")) + "</div>"
+      : d.onboarding
+        ? introduction(d)
+        : expanded()
+          ? wide(d)
+          : pane(s, d);
   const caption = d.onboarding
     ? ""
     : `<label class="caption"><b>0${j + 1}</b><select aria-label="Screen ${j + 1}">${screens
@@ -924,6 +1289,11 @@ function render() {
       else d.positions.set(node.dataset.position, node.scrollTop);
     }
   });
+  for (const [j, d] of devices.entries()) {
+    if (layout !== "Overview" && focus !== j) continue;
+    if (d.screen === "Conversation") account().unread.delete(d.id);
+    if (["Group chat", "Group access"].includes(d.screen)) account().unread.delete(d.group);
+  }
   $("#stage").innerHTML = devices
     .map((d, j) => (layout === "Overview" || focus === j ? device(d, j) : ""))
     .join("");
@@ -932,9 +1302,14 @@ function render() {
     const j = el.dataset.j,
       d = devices[j];
     el.orbitState = d;
+    for (const receipt of el.querySelectorAll(".receipt")) {
+      const id = receipt.closest(".pane").dataset.screen === "Group chat" ? d.group : d.id;
+      receipt.message = account().messages[id][receipt.dataset.index];
+    }
     el.querySelectorAll(".scroll").forEach((v) => {
       const name = v.closest("[data-screen]")?.dataset.screen || d.screen;
-      v.dataset.position = name + (["Profile", "Conversation"].includes(name) ? d.id : "");
+      v.dataset.position =
+        name + (["Profile", "Conversation"].includes(name) ? d.id : name === "Group chat" ? d.group : "");
       const saved = d.positions.get(v.dataset.position);
       if (v.classList.contains("feed")) v.scrollTop = d.bottom ? v.scrollHeight : (saved ?? v.scrollHeight);
       else v.scrollTop = d.reset && d.screen === name ? 0 : (saved ?? 0);
@@ -951,7 +1326,7 @@ function render() {
           ? "person:" + d.id
           : section === "Chats"
             ? d.screen === "Group chat"
-              ? "go:Group chat"
+              ? "group:" + d.group
               : "chat:" + d.id
             : "switch:" + current;
       active.querySelector('.row[data-act="' + choice + '"]')?.setAttribute("aria-current", "true");
@@ -984,23 +1359,115 @@ function consume(d) {
 }
 function go(d, s, push = true) {
   consume(d);
-  if (push) d.stack.push([d.screen, d.id]);
+  if (push) d.stack.push([d.screen, d.id, d.group]);
+  if (s === "Stranger") {
+    s = "Profile";
+    d.id = 2;
+  }
+  if (s === "Chats" && !account().connected.has(d.id)) d.id = [...account().connected][0] ?? 0;
+  if (s === "Activity") d.id = account().emoji ?? 0;
   d.screen = s;
   d.expanded = false;
   d.modal = "";
   d.reset = true;
   d.edit = null;
-  d.temp = false;
-  if (s === "Activity") seen = true;
+  delete d.original;
+  d.temp = user().temp;
+  if (s === "Activity") account().seen = true;
+  delete d.member;
 }
 function changeUser(index) {
   devices.forEach(consume);
+  stopSharing();
+  showAccount(index);
+}
+function showAccount(index) {
   current = index;
-  sharing = false;
-  seen = false;
-  resolved = "";
   devices = ["People", "My profiles", "Chats"].map(state);
   focus = 1;
+}
+function stopSharing() {
+  sharing = false;
+  pending().clear();
+  for (const messages of Object.values(account().messages)) {
+    for (const m of messages) if (m[3] === "Sending…") m[3] = "Not delivered";
+  }
+  for (const device of devices) if (device.modal === "emoji") device.modal = "";
+}
+let nextGroup = 2;
+function openNewGroup(d, group) {
+  d.group = "group" + nextGroup++;
+  account().groups[d.group] = group;
+  account().messages[d.group] = [];
+}
+function endConnection(i) {
+  const a = account();
+  a.connected.delete(i);
+  a.incoming.delete(i);
+  pending().delete(i);
+  a.unread.delete(i);
+  if (!a.saved.has(i)) delete a.messages[i];
+  for (const device of devices) {
+    delete device.drafts[i];
+    if (device.id === i) device.modal = "";
+  }
+}
+function confirmAction(d, action) {
+  const i = d.id,
+    a = account(),
+    g = groupFor(d);
+  d.modal = "";
+  if (action === "deleteProfile") {
+    devices.forEach(consume);
+    stopSharing();
+    profiles.splice(current, 1);
+    accounts.splice(current, 1);
+    if (!profiles.length) {
+      current = 0;
+      sharing = false;
+      walkthrough();
+    } else {
+      showAccount(0);
+    }
+  } else if (action === "leave") {
+    delete a.groups[d.group];
+    delete a.messages[d.group];
+    a.unread.delete(d.group);
+    for (const device of devices) {
+      delete device.drafts[d.group];
+      if (device.group === d.group) {
+        device.group = Object.keys(a.groups)[0];
+        if (["Group chat", "Group access", "Edit group"].includes(device.screen)) go(device, "Chats", false);
+        device.modal = "";
+      }
+    }
+  } else if (action === "kick" || action === "promote") {
+    if (!g || g.member) return;
+    if (action === "kick") g.members = members(g).filter((m) => m.id !== d.member);
+    else {
+      const member = members(g).find((m) => m.id === d.member);
+      if (member) member.admin = true;
+    }
+    d.modal = "members";
+  } else {
+    endConnection(i);
+    if (action === "remove") {
+      delete a.messages[i];
+      a.saved.delete(i);
+      a.mutual?.delete(i);
+      (a.removed ??= new Set()).add(i);
+    }
+    if (action === "block") {
+      blocked().add(i);
+      a.peers = a.peers.filter((id) => id !== i);
+      if (a.emoji === i) delete a.emoji;
+      for (const device of devices) if (device.member === i) device.modal = "";
+      for (const group of Object.values(a.groups)) {
+        if (i === 2) group.applicant = false;
+      }
+    }
+    if (action !== "end") go(d, "People", false);
+  }
 }
 function act(action, j) {
   const [a, v] = action.split(":"),
@@ -1030,7 +1497,77 @@ function act(action, j) {
   if (!d) return;
   focus = j;
   let note = "";
+  const acc = account(),
+    i = d.id,
+    g = groupFor(d);
   switch (a) {
+    case "lock":
+      go(d, "Locked", false);
+      break;
+    case "unlock":
+      go(d, "People", false);
+      break;
+    case "restore":
+      bluetooth = true;
+      denied = false;
+      go(d, "People", false);
+      break;
+    case "connect":
+    case "saveBoth":
+      if (!livePeer(i) || acc.connected.has(i) !== (a === "saveBoth")) return;
+      pending().set(i, a === "connect" ? "Connect" : "Save profiles");
+      note = "Request sent";
+      break;
+    case "approve":
+    case "decline": {
+      const id = +v,
+        type = acc.incoming.get(id);
+      if (!type) return;
+      if (a === "approve") {
+        if (!livePeer(id)) return toast(j, "Unavailable offline");
+        if (type === "Connect") {
+          acc.connected.add(id);
+          note = "Connected · You can now chat";
+        } else if (acc.connected.has(id)) {
+          if (!acc.saved.has(id)) acc.saved.set(id, null);
+          (acc.mutual ??= new Set()).add(id);
+          note = "Both profiles saved";
+        }
+      } else note = "Request declined";
+      acc.incoming.delete(id);
+      break;
+    }
+    case "saveOne":
+      if (!livePeer(i) || !canSave(i)) return;
+      acc.saved.set(i, null);
+      note = "Saved to People Met";
+      break;
+    case "unblock":
+      blocked().delete(+v);
+      acc.peers.push(+v);
+      break;
+    case "place":
+      d.place = acc.saved.get(i) || "";
+      d.modal = "place";
+      break;
+    case "savePlace":
+      if (meetingAllowed(i) && acc.saved.has(i)) acc.saved.set(i, d.place.trim());
+      d.modal = "";
+      break;
+    case "member":
+      if (!g.member) {
+        d.member = +v;
+        d.modal = "member";
+      }
+      break;
+    case "confirmAction":
+      confirmAction(d, v);
+      break;
+    case "group":
+    case "access":
+      go(d, a === "group" ? "Group chat" : "Group access");
+      d.group = v;
+      break;
     case "expand":
       d.expanded = !d.expanded;
       break;
@@ -1057,8 +1594,7 @@ function act(action, j) {
       bluetooth = !!d.permissions.bluetooth;
       notices = !!d.permissions.notices;
       sharing = bluetooth && d.share;
-      seen = false;
-      resolved = "";
+      denied = !bluetooth;
       devices = [state("People")];
       focus = 0;
       note = sharing ? "Your profile is visible nearby" : "Profile created · Sharing is off";
@@ -1069,9 +1605,10 @@ function act(action, j) {
       break;
     case "back": {
       if (expanded() && alias.includes(d.screen)) break;
-      const [s, i] = d.stack.pop() || [parent[d.screen] || "People", d.id];
+      const [s, i, group] = d.stack.pop() || [parent[d.screen] || "People", d.id];
       go(d, s, false);
       d.id = i;
+      if (acc.groups[group]) d.group = group;
       break;
     }
     case "filter":
@@ -1090,6 +1627,7 @@ function act(action, j) {
       break;
     case "close":
       delete d.candidate;
+      delete d.member;
       d.modal = "";
       break;
     case "sharing":
@@ -1103,7 +1641,7 @@ function act(action, j) {
       if (+v !== current) changeUser(+v);
       break;
     case "emoji":
-      if (!sharing || d.id >= 5) note = "Unavailable offline";
+      if (!livePeer(d.id)) note = "Unavailable offline";
       else d.modal = "emoji";
       break;
     case "react":
@@ -1114,16 +1652,34 @@ function act(action, j) {
       d.temp = v === "1";
       d.modal = "";
       break;
+    case "retry":
     case "send": {
-      const id =
-        ["Group chat", "Group access"].includes(d.screen) || (d.screen === "Chats" && !account().peers.length)
-          ? "group"
-          : d.id;
-      const msg = d.drafts[id]?.trim();
-      if (!msg) return toast(j, "Enter a message");
-      (account().messages[id] ??= []).push([true, msg, d.temp]);
-      d.drafts[id] = "";
+      const group =
+        ["Group chat", "Group access"].includes(d.screen) || (d.screen === "Chats" && !acc.connected.size);
+      const id = group ? d.group : i;
+      if (!sharing || !bluetooth || !(group ? g : livePeer(i) && acc.connected.has(i))) return;
+      const list = (acc.messages[id] ??= []);
+      let m;
+      if (a === "retry") {
+        m = list[+v];
+        if (m?.[3] !== "Not delivered") return;
+      } else {
+        const msg = d.drafts[id]?.trim();
+        if (!msg) return toast(j, "Enter a message");
+        m = [true, msg, d.temp];
+        list.push(m);
+        d.drafts[id] = "";
+        d.temp = user().temp;
+      }
+      m[3] = "Sending…";
       d.bottom = true;
+      setTimeout(() => {
+        if (account() !== acc || !list.includes(m) || m[3] !== "Sending…") return;
+        m[3] = sharing && bluetooth ? (group ? "Sent" : "Delivered") : "Not delivered";
+        for (const receipt of document.querySelectorAll(".receipt")) {
+          if (receipt.message === m) receipt.textContent = m[3];
+        }
+      }, 1200);
       break;
     }
     case "camera":
@@ -1131,7 +1687,11 @@ function act(action, j) {
       d.modal = "camera";
       break;
     case "photo":
-      d.candidate = { photo: v === "camera" ? 3 : +v, camera: v === "camera", photoStyle: "Original" };
+      d.candidate = {
+        photo: v === "camera" ? 3 : v === "sunset" ? sunset : +v,
+        camera: v === "camera",
+        photoStyle: "Original",
+      };
       d.modal = "reviewPhoto";
       break;
     case "stylePhoto":
@@ -1141,6 +1701,7 @@ function act(action, j) {
       d.edit.photo = d.candidate.photo;
       d.edit.photoStyle = d.candidate.photoStyle;
       delete d.candidate;
+      delete d.member;
       d.modal = "";
       break;
     case "save":
@@ -1155,33 +1716,51 @@ function act(action, j) {
       note = "Profile saved";
       break;
     case "select":
-      d.selected = v;
+      d.edit.access = v;
       break;
-    case "create":
-      if (!d.name.trim() || !d.selected) return toast(j, "Enter a name and choose access");
-      account().group = {
-        name: d.name,
-        access: d.selected,
-        requests: d.selected === "Private" && !!d.requests,
-      };
-      account().messages.group = [];
-      resolved = "";
-      go(d, "Group chat");
+    case "saveGroup":
+    case "create": {
+      const g = d.edit;
+      if (!g.name.trim() || !g.access) return toast(j, "Enter a name and choose access");
+      if (g.access === "Private") delete g.description;
+      if (g.access === "Public" || a === "saveGroup") delete g.requests;
+      if (a === "saveGroup") {
+        if (groupFor(d) !== d.original || d.original.member) return;
+        Object.assign(d.original, g);
+        d.stack.pop();
+        go(d, "Group access", false);
+      } else {
+        openNewGroup(d, { ...g, members: [] });
+        go(d, "Group chat", false);
+      }
       break;
-    case "resolve":
-      resolved = v;
+    }
+    case "approveGroup":
+    case "denyGroup": {
+      const target = acc.groups[v];
+      if (!target?.requests || target.member || target.resolved) return;
+      target.resolved = a === "approveGroup" ? "Approved" : "Declined";
+      if (a === "approveGroup") members(target).push({ id: 2, admin: false });
       break;
+    }
     case "ask":
       note = "Access requested";
       d.modal = "";
       break;
+    case "reviewGroup":
     case "scan":
+      d.scanned = a === "scan";
+      d.joining = nearbyGroups[d.scanned ? 1 : +v];
       d.modal = "confirm";
       break;
-    case "accept":
-      account().group ??= { name: "Photo Walks", access: "Private", member: true };
+    case "accept": {
+      if (d.joining.access === "Private" && !d.scanned) return;
+      const source = nearbyGroups.indexOf(d.joining);
+      d.group = Object.keys(acc.groups).find((key) => acc.groups[key].source === source);
+      if (!d.group) openNewGroup(d, { ...d.joining, source });
       go(d, "Group chat");
       break;
+    }
     default:
       d.modal = a;
   }
@@ -1262,10 +1841,10 @@ document.addEventListener("input", (e) => {
   switch (key) {
     case "draft":
       if (d.screen === "Chats") {
-        d.stack.push(["Chats", d.id]);
+        d.stack.push(["Chats", d.id, d.group]);
         d.screen = el.closest(".pane").dataset.screen;
       }
-      d.drafts[d.screen === "Conversation" ? d.id : "group"] = el.value;
+      d.drafts[d.screen === "Conversation" ? d.id : d.group] = el.value;
       return;
     case "username":
     case "bio":
@@ -1275,32 +1854,44 @@ document.addEventListener("input", (e) => {
         "<h2>" + (esc(d.edit.name) || "Your name") + "</h2><p>" + d.edit.bio + "</p>";
       return;
     case "name":
-      d.name = el.value;
+    case "description": {
+      const value = groupText(el.value, key === "name" ? 160 : 240);
+      if (value !== el.value) el.value = value;
+      d.edit[key] = value;
+      if (key === "description")
+        el.closest("label").querySelector(".byteCount").textContent =
+          utf8.encode(value).length + " / 240 bytes";
       return;
+    }
     case "query":
       d.query = el.value;
       break;
     case "share":
       d.share = el.checked;
       return;
+    case "place":
+      d.place = el.value;
+      return;
+    case "temp":
+      d.edit.temp = el.value === "Ephemeral";
+      return;
+    case "saving":
     case "permission":
-      d.edit.permission = el.checked;
+      d.edit[key] = el.checked;
       return;
     case "requests":
-      d.requests = el.checked;
+      d.edit.requests = el.checked;
       return;
     case "allow":
-      account().group.requests = el.checked;
+      groupFor(d).requests = el.checked;
       break;
     case "notices":
       notices = el.checked;
       return;
-    case "bluetooth":
-      bluetooth = el.checked;
-      if (!bluetooth) sharing = false;
-      break;
+
     case "sharing":
-      sharing = el.checked && bluetooth;
+      if (el.checked && bluetooth) sharing = true;
+      else stopSharing();
       if (!bluetooth) d.modal = "network";
       break;
   }
@@ -1314,10 +1905,12 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.id === "flow") {
     devices.forEach(consume);
+    if (demoSession && !demoSession.profiles.length && profiles.length) demoSession = null;
     if (demoSession) {
-      profiles.length = demoSession.profileCount;
-      accounts.splice(demoSession.profileCount);
-      ({ current, sharing, bluetooth, notices, seen, resolved } = demoSession);
+      profiles.splice(0, profiles.length, ...demoSession.profiles);
+      accounts.splice(0, accounts.length, ...demoSession.accounts);
+      ({ current, sharing, bluetooth, notices, denied } = demoSession);
+      if (!profiles.length) return walkthrough();
       if (demoSession.layout === "Overview" && layout === "Folded") layout = "Overview";
       demoSession = null;
       setup();
