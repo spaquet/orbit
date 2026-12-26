@@ -28,7 +28,7 @@ Use **Folded** and **Unfolded** to explore the iPhone Duo layouts. Switch betwee
 | People | **Near Me** shows people in direct range. **In Proximity** includes people up to two Bluetooth links away. Neither requires a saved contact. **People Met** includes saved contacts even when offline. |
 | Meeting privacy | The person you meet controls whether you can save when and where you met. |
 | Connections | Anyone nearby can send an emoji. One-to-one messages need a connection both people approved. |
-| Chat | Send text in direct conversations or public and private groups. Private groups require an in-person admin invitation or an approved access request. |
+| Chat | Send text in direct conversations or public and private groups. Every group has an image, and public groups also show a short description. Private groups require an in-person admin invitation or an approved access request. |
 | History | Standard messages stay on participants’ devices for up to 90 days. Each recipient can read an ephemeral message during one visit. Screenshots remain possible on iOS. |
 | Mesh | Phones automatically relay live traffic over up to seven Bluetooth links. Relays never hold messages for offline delivery. |
 
@@ -41,7 +41,7 @@ The browser prototype simulates device behavior. Discovery, direct messaging, re
 ## Project guides
 
 - [Product requirements](REQUIREMENTS.md) cover privacy, mesh behavior, acceptance checks and open decisions.
-- [Protocol proposal](PROTOCOL.md) covers the Bluetooth packet format, encryption and photo encoding shared with Android.
+- [Protocol](PROTOCOL.md) covers the Bluetooth packet format, encryption and photo encoding shared with Android.
 - [Design guide](Design/README.md) describes the five prototype flows, sample assets and SwiftUI handoff.
 - [Development guidelines](AGENTS.md) define platform, connectivity and testing constraints.
 - [Icon Composer document](Orbit/Orbit.icon) contains the editable app icon.

@@ -1,6 +1,6 @@
 # Orbit app requirements
 
-Orbit lets people meet nearby and chat over Bluetooth. These requirements cover the user experience, profiles, privacy, chat, Bluetooth mesh and energy use. Packet formats and protocol parameters are proposed separately in [PROTOCOL.md](PROTOCOL.md).
+Orbit lets people meet nearby and chat over Bluetooth. These requirements cover the user experience, profiles, privacy, chat, Bluetooth mesh and energy use. Packet formats and protocol parameters are defined separately in [PROTOCOL.md](PROTOCOL.md).
 
 ## Apple platforms and appearance
 
@@ -31,7 +31,7 @@ A person can create and manage multiple independent profiles. At most one may be
 | Username | User-facing name. Never use it as proof of identity. |
 | Profile ID | Unique to this profile and stable across encounters. Never derive it from a visible device or account identifier. |
 | Meeting details flag | One switch controls whether recipients may retain meeting time and place. On by default. |
-| Saving flag | Controls whether others can save the profile or only view it while reachable. Saving is allowed by default. |
+| Saving flag | Controls whether others can save the profile or only view it while reachable. A view-only profile also cannot save others directly. Saving is allowed by default. |
 | Bio | Provide Bold, Italic and Emoji controls with live formatting. Support selected text and new typing without requiring Markdown. Preserve formatting across supported platforms without loading remote content. |
 
 Each profile also holds a private setting for the message lifetime its composer selects by default. It starts as Standard. It is never shared with others.
@@ -55,7 +55,7 @@ Changes to either flag apply to future meetings only. Copies already saved stay 
 
 ### App lock
 
-Always require Face ID, Touch ID or the device passcode to open Orbit and when returning to it from the background. Relaying, message reception and generic notifications continue while the app is locked. Received content stays encrypted and unread.
+Always require Face ID, Touch ID or the device passcode to open Orbit and when returning to it from the background. Relaying, message reception and generic notifications continue while the app is locked. Received content stays encrypted and unread. On a device with no passcode, keep Orbit locked and ask the person to set one in Settings.
 
 ### Blocking, deletion and recovery
 
@@ -73,7 +73,7 @@ Each view is scoped to the selected local profile. Hop counts measure Bluetooth 
 | In Proximity | Shared profiles currently reachable in one or two hops, including Near Me, saved or not. |
 | People Met | All profiles saved through encounters, including those currently offline. |
 
-Distinguish people not yet saved with a text label. Allow viewing their profile, saving it when the saving flag permits, sending an emoji and requesting a connection. Saving needs no approval and does not notify the other person.
+Distinguish people not yet saved with a text label. Allow viewing their profile, saving it when both profiles allow saving, sending an emoji and requesting a connection. Direct saving needs no approval and does not notify the other person.
 
 Remove expired reachability from both live views. Show a profile only once even when multiple routes exist. Losing reachability must not erase a saved contact. Discard unsaved profiles when they are no longer reachable.
 
@@ -91,7 +91,16 @@ A one-to-one chat requires a connection approved by both people. A stranger can 
 
 - Offer **Connect** on a reachable profile. The recipient sees the request in Activity and explicitly accepts or declines. The request carries no free text. An emoji never creates or implies a connection.
 - Bind the connection to the two profiles involved. Reject one-to-one messages from anyone else at the protocol level. Rate limit emoji and requests from strangers.
+- Accepting a connection allows chat but never saves either profile. For an unsaved connection, keep only what the chat needs: the username, the profile’s ID and keys, and the local history. Show it in Chats, not in People Met.
 - Either person can end the connection. Blocking or removing the contact ends it. Group membership does not create one.
+- Ending a connection alone keeps the chat on each phone as read-only until its messages expire under the normal [lifetime rules](#message-lifetime-and-local-history). Offer **Delete chat** to erase the local copy sooner. If the two people connect again, the chat continues with whatever history remains.
+
+### Saving each other’s profile
+
+- When both profiles allow saving, either person can save the other without approval.
+- View only works both ways. If either profile is view only, neither person can save the other directly. Explain this beside the setting.
+- Once connected, either person can choose **Save profiles** in the chat or on the profile. The other person sees the request in Activity and accepts or declines. Accepting saves each profile on the other person’s device and leaves the view only setting unchanged for everyone else. Declining changes nothing and the chat continues.
+- Meeting details still follow each profile’s own flag.
 
 ## Meeting privacy
 
@@ -113,6 +122,15 @@ The creator must choose **Public** or **Private** before opening a group. Show t
 | --- | --- | --- |
 | Public | Anyone on the reachable mesh without prior approval | Participants should assume anyone nearby on the mesh can join and read what they share. |
 | Private | Only profiles admitted by a current group administrator | Authenticated members only, with end-to-end encryption. |
+
+### Group image and description
+
+- Every group has a name and an image. Admins choose the image when creating the group or later, with the same sources, tools, review and privacy rules as [profile photos](#profile-photos). Until then, show a default Orbit group image.
+- Public groups can also have a short plain text description of up to 240 bytes. Private groups have none.
+- Show the image wherever the group’s name appears in the app: group lists, chat headers, group details, join screens and invitations.
+- In lists of groups to join, show the image, name and access type. For public groups, also show the description.
+- Only admins can change the name, image or description. Members receive changes when they can next reach an admin.
+- Before saving, explain that anyone nearby can see a public group’s image, name and description. For private groups, explain that people nearby can see the image and name while access requests are enabled.
 
 ### Message lifetime and local history
 
@@ -141,9 +159,21 @@ The goal is to keep all Orbit content out of screenshots and recordings, includi
 1. **In-person invitation.** A current administrator displays a short-lived, single-use QR invitation. The joining person scans it in the administrator’s presence, reviews the group and confirms the profile to use. Bind redemption to that profile and the administrator’s live, direct BLE session. Reject expired, replayed or forwarded invitations without the in-person exchange. The QR code carries invitation verification data only. Keep chat content, persistent credentials and group keys out of it.
 2. **Access request.** An administrator can enable or disable requests for the group. When enabled, a reachable nonmember can request access using the selected profile. A current administrator must explicitly approve or decline. A pending or declined request grants no access. When requests are disabled, only in-person invitations can admit new members.
 
-When requests are enabled, list the group to people within seven Bluetooth links while one of its admins is reachable. Show only its name and that it is private. Omit the member list, member count and admin identity. Explain this visibility beside the setting.
+When requests are enabled, list the group to people within seven Bluetooth links while one of its admins is reachable. Show only its image, name and that it is private. Omit the member list, member count and admin identity. Explain this visibility beside the setting.
 
 Verify admin authority when granting access. Ordinary members and forwarding devices cannot admit others. Expose only the group information needed to request access. Protect group content and the member list from applicants and nonmember relays. When a member leaves or is removed, revoke their ability to send or decrypt future messages. Admission must not trigger a backlog download.
+
+### Members, reports and bans
+
+- **Member list.** Only members of a private group can see its member list. Public groups show no list or count to anyone, including admins. Explain that people in a public group can still see who posts.
+- **Group actions.** In a private group, start from the member list or a message’s author. In a public group, start from a message’s author. Admins can make someone an admin, remove a private group member, or ban someone.
+- **Report to admins.** Anyone in a group can report another participant, choosing Spam, Harassment, Inappropriate content or Other. The group’s reachable admins are notified and see the reported person, the reason and who reported. Explain this before sending. Never attach messages or tell the reported person. A report about an admin goes only to the other admins.
+- Reports travel live like any message. If no eligible admin is reachable, say so, offer to block the person and never queue the report.
+- **Decision.** Admins can ban the person or dismiss the report. A report never bans anyone automatically. Resolving it clears it for the other admins when they are reachable.
+- **Ban.** Only an admin can ban, after confirmation. A ban ends membership and any admin role. The profile cannot post, request access, use an invitation or rejoin until an admin lifts the ban from **Banned people**, which only admins can see. Lifting a ban does not restore membership. Removing a member without a ban lets them ask to return.
+- Tell a removed or banned person that they no longer have access, without naming the admin or a reporter. Other people learn of the change when they next receive the group’s current state.
+- **Limits.** A ban applies to one profile in one group. The person can return with a new profile, and can still read a public group because anyone nearby can. Explain this to admins. Never try to link the new profile to the banned one.
+- **Last admin.** The last admin must choose another admin before leaving and can leave once that person’s phone confirms. In a public group, offer reachable people who have posted. If nobody else is in the group, or nobody has posted in a public one, offer to delete the group instead. Before deleting a profile that is a group’s last admin, offer the same choice but never prevent the deletion.
 
 ## On-device notifications
 
@@ -156,6 +186,7 @@ Let people know when they receive a message or someone initiates or responds to 
 | Public or private group message | Participating group member | New group message |
 | Group invitation or response to an access request | Invited person or requester | New group activity |
 | Request to join a private group | Authorized group admins | New access request |
+| Report about someone in a group | Eligible group admins | New group report |
 
 - Notify only for actionable events or updates addressed to the active profile. Never alert for forwarded packets, passive discovery, proximity changes, another profile’s activity or the user’s own messages. Suppress duplicate alerts across mesh routes and group bursts by conversation.
 - Ask for permission in context and respect iOS notification settings and Focus. Show unread messages and pending interactions in the app even if permission is denied. When the relevant conversation or interaction is already visible, update it in place without a redundant banner.
@@ -252,12 +283,15 @@ Measure energy efficiency on physical devices with Instruments or equivalent too
 23. Complete onboarding with each combination of Bluetooth and notification decisions. Confirm denial does not block setup, returning to a previous step keeps edits, and a hidden profile stays hidden through layout changes.
 24. In onboarding and Edit profile, try both photo sources, retake, cancel, deny camera access and fail a library import. Change posture during review. Verify draft isolation, preview, save and metadata removal.
 25. Test with Apple Intelligence enabled, disabled and unsupported. With internet access off, try a style, revert, cancel and accept a result. Verify no external provider is offered and the original remains usable after failure.
-26. As a stranger one and two hops away, view a profile, send an emoji and request a connection. Verify messages are rejected until the request is accepted and again after the connection ends. Verify a view-only profile offers no save action and disappears when unreachable.
+26. As a stranger one and two hops away, view a profile, send an emoji and request a connection. Verify messages are rejected until the request is accepted and again after the connection ends. Verify a view-only profile offers no direct save action in either direction, that an accepted save request saves both profiles, that declining saves neither and disappears when unreachable.
 27. Block a person and verify nothing from them appears, they receive no signal and other local profiles are unaffected. Delete a contact and a profile and verify nothing remains, including in backups.
-28. Verify app lock on launch and return from background, with biometrics unavailable, and while messages arrive. Repeat the main flows on iPad and Mac.
+28. Verify app lock on launch and return from background, with biometrics unavailable, with no passcode set, and while messages arrive. Repeat the main flows on iPad and Mac.
+29. Exchange messages, usernames and bios with accents, symbols, emoji and right-to-left text between iPhone and Android. Verify identical text on both, correct limits and rejection of oversized compressed content.
+30. Create public and private groups with and without an image. Verify what a nonmember sees before joining, including the public description, and that a private group with requests disabled exposes nothing. Change the image as an admin and verify members receive it and nonadmins cannot change it.
+31. Report someone in each group type with an admin reachable and unreachable, and report an admin. Verify who is notified and that the reported person learns nothing. Ban and unban a profile, and verify its messages, requests and invitations are rejected while banned. Verify that public groups expose no member list.
+32. Leave a group as the last admin, with and without other people, and verify that members who were away accept the new admin’s changes.
+33. End a connection without removing the contact. Verify the chat is read-only, expires on schedule, can be deleted early and continues after reconnecting.
 
 ## Open decisions
 
-- Confirm that accepting a connection saves both profiles, including one marked view only.
-- Decide what Orbit should do on a device with no passcode, since unlocking is always required.
-- Approve the wire protocol proposed in [PROTOCOL.md](PROTOCOL.md).
+- Confirm the protocol values marked † in [PROTOCOL.md](PROTOCOL.md) on physical devices.

@@ -2,7 +2,7 @@
 
 Orbit helps people meet nearby and chat over a local peer-to-peer network. Participating devices can relay messages beyond direct Bluetooth range.
 
-Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavior and [the protocol proposal](PROTOCOL.md) before changing networking. Keep open product decisions separate from approved requirements.
+Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavior and [the protocol](PROTOCOL.md) before changing networking. Keep open product decisions separate from approved requirements.
 
 ## iOS
 
@@ -22,6 +22,7 @@ Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavio
 - Share at most one profile. Keep contacts, matches, and notifications separate for each local profile.
 - Authenticate remote profiles independently. Never correlate profiles using device identifiers, keys, names, photos, or other metadata. Retire old advertisements, connections, and pending events when sharing changes.
 - Require a connection approved by both people before any one-to-one message. Strangers can only send an emoji or request a connection.
+- Connecting never saves a profile. A view-only profile can neither be saved nor save others unless both people approve a save request.
 - Always require device authentication to open the app.
 - Keep contacts encrypted on device. Store meeting time and place only when the person met permits it. Do not retain disallowed details in logs or caches.
 - Treat a different profile on a familiar device as unknown. Never signal a connection through notifications or UI.
@@ -48,8 +49,11 @@ Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavio
 - Protect every screen against capture using supported APIs. Conceal content in app switcher snapshots and during detected recording or mirroring. iOS screenshot callbacks arrive after capture. Never promise screenshot prevention on iOS.
 - Show Message privacy to all group members. Explain audience and retention without overriding the sender’s lifetime choice.
 - Recognize HTTP and HTTPS links locally in chat. Confirm before opening the external browser. Never fetch remote previews or execute message markup.
+- Give every group a name and image, and public groups a short description. Let only admins change them. Show nonmembers a private group’s name and image only while requests are enabled.
 - Require an explicit public or private choice when creating a group. Scope membership and administrator privileges to the active profile.
 - Admit private members through an in-person admin QR invitation or an admin-approved request when requests are enabled. Use QR only for invitation verification. Complete admission over BLE.
+- Show the member list only to private group members. Public groups have none. Let anyone in a group report a participant to its admins, and let only admins ban. Bans cover one profile in one group. Never link a new profile to a banned one.
+- Require the last admin to choose a successor before leaving, or delete the group if nobody else is in it.
 - Encrypt private group content end to end. Enforce membership and admin authorization at the protocol level. Keep private group keys out of QR codes and away from nonmember relays.
 
 ## Notifications
