@@ -19,9 +19,11 @@ nonisolated struct ProfileStore {
     }
 
     /// Identifiers of every profile folder, whether or not its keys can be read now.
-    func ids() -> [UUID] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        return names.compactMap(UUID.init(uuidString:))
+    ///
+    /// - Throws: An error when the folders exist but can't be listed. Never treat that as having no profiles.
+    func ids() throws -> [UUID] {
+        guard FileManager.default.fileExists(atPath: root.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: root.path).compactMap(UUID.init(uuidString:))
     }
 
     /// Stores new keys and prepares an empty vault.

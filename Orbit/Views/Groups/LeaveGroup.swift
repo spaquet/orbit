@@ -98,7 +98,7 @@ struct SuccessorView: View {
             }
         } header: {
             Text(isDeletingProfile
-                ? "You’re the last admin. Choose someone before deleting your profile."
+                ? "You’re the last admin. Choose someone before deleting your profile, or go back to delete anyway."
                 : "You’re the last admin. Choose someone to take over before you leave.")
                 .textCase(nil)
         } footer: {

@@ -22,7 +22,7 @@ struct MemberMenu<Content: View>: View {
         let isPrivate = state?.summary.isPrivate == true
         let canAct = isAdmin && state?.isBanned(member.id) == false
         Menu {
-            Section(member.name) {
+            Section(state?.isAdmin(member.id) == true ? "\(member.name) · Admin" : "\(member.name)") {
                 if account.live[member.id] != nil || account.person(member.id)?.isSaved == true {
                     Button("View profile", systemImage: "person.crop.circle") { showsProfile = true }
                 }
@@ -57,6 +57,7 @@ struct MemberMenu<Content: View>: View {
         .sheet(isPresented: $showsProfile) {
             NavigationStack { ProfileDetailView(id: member.id).closeButton() }
         }
+        .coversChat(isReporting || showsProfile)
     }
 
     private func isPresented(_ value: Action) -> Binding<Bool> {

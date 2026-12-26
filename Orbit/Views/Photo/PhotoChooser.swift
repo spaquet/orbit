@@ -17,6 +17,8 @@ private struct PhotoChooser: ViewModifier {
     @State private var showsCamera = false
     @State private var item: PhotosPickerItem?
     @State private var candidate: Candidate?
+    @State private var captured: Data?
+    @State private var retakes = false
     @State private var problem: Problem?
     @Environment(\.openURL) private var openURL
 
@@ -66,21 +68,22 @@ private struct PhotoChooser: ViewModifier {
                     }
                 }
             }
-            .fullScreenCover(isPresented: $showsCamera) {
+            // !!!: Workaround. Move between the camera and the review in `onDismiss` only. UIKit ignores a screen presented
+            // while the previous one is still closing, and the photo would be lost.
+            .fullScreenCover(isPresented: $showsCamera, onDismiss: reviewCapture) {
                 CameraPicker { data in
+                    captured = data
                     showsCamera = false
-                    guard let data else { return }
-                    Task {
-                        if let image = await PhotoProcessor.load(data) { candidate = Candidate(image: image, isFromCamera: true) }
-                    }
                 }
                 .ignoresSafeArea()
             }
-            .sheet(item: $candidate) { candidate in
-                ReviewPhotoView(source: candidate.image, retake: candidate.isFromCamera ? {
-                    self.candidate = nil
+            .sheet(item: $candidate, onDismiss: {
+                if retakes {
+                    retakes = false
                     showsCamera = true
-                } : nil, onUse: onUse)
+                }
+            }) { candidate in
+                ReviewPhotoView(source: candidate.image, retake: candidate.isFromCamera ? { retakes = true } : nil, onUse: onUse)
             }
             .alert(problem?.title ?? "", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }, presenting: problem) { problem in
                 if case .denied = problem {
@@ -91,6 +94,18 @@ private struct PhotoChooser: ViewModifier {
             } message: { problem in
                 Text(problem.detail)
             }
+    }
+
+    private func reviewCapture() {
+        guard let data = captured else { return }
+        captured = nil
+        Task {
+            if let image = await PhotoProcessor.load(data) {
+                candidate = Candidate(image: image, isFromCamera: true)
+            } else {
+                problem = .unreadable
+            }
+        }
     }
 
     private func takePhoto() {

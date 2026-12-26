@@ -35,19 +35,26 @@ struct MainView: View {
                     if let openThread { account.conversation(openThread).endVisit() }
                 }
         } else {
-            ContentUnavailableView(
-                "Profile unavailable", systemImage: "lock",
-                description: Text("Orbit couldn’t open this profile. Restart your device and try again."))
+            ContentUnavailableView {
+                Label("Profile unavailable", systemImage: "lock")
+            } description: {
+                Text("Orbit couldn’t open this profile. Nothing was erased. Restart your device and try again.")
+            } actions: {
+                ForEach(model.profiles) { profile in
+                    Button("Open \(profile.card.name)") { model.select(profile.id) }.secondaryAction()
+                }
+            }
         }
     }
 
     private var openThread: UUID? { model.account.flatMap(router.openThread) }
 
-    /// Whether someone can currently see this window's content.
-    private var isWatching: Bool { phase == .active && !model.lock.isLocked && !isCaptured }
+    /// Whether someone can currently see the selected tab.
+    private var isWatching: Bool { phase == .active && !model.lock.isLocked && !isCaptured && !router.isCovered }
 
+    @ViewBuilder
     private func tabs(_ account: Account) -> some View {
-        TabView(selection: $router.tab) {
+        let tabs = TabView(selection: $router.tab) {
             Tab("People", systemImage: "person.2", value: Router.Tab.people) { PeopleView() }
             Tab("Chats", systemImage: "bubble.left.and.bubble.right", value: Router.Tab.chats) { ChatsView() }
                 .badge(account.state.unread.count)
@@ -55,7 +62,13 @@ struct MainView: View {
                 .badge(account.hasActivity ? Text("New") : nil)
             Tab("Profile", systemImage: "person.crop.circle", value: Router.Tab.profile) { MyProfilesView() }
         }
-        .tabViewStyle(.sidebarAdaptable)
+        // The tab bar stays at the bottom of iPhone Duo in both postures. The device type never changes while Orbit runs, so
+        // this choice can't rebuild the tabs.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            tabs.tabViewStyle(.tabBarOnly)
+        } else {
+            tabs.tabViewStyle(.sidebarAdaptable)
+        }
     }
 
     /// Follows a tapped alert only within the active profile and only while its target still exists.

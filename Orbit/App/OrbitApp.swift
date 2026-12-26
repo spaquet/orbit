@@ -10,7 +10,7 @@ struct OrbitApp: App {
     init() {
         let model = OrbitModel()
         _model = State(initialValue: model)
-        shield = PrivacyShield(lock: model.lock) { !model.profiles.isEmpty }
+        shield = PrivacyShield(lock: model.lock) { !model.needsSetup }
     }
 
     var body: some Scene {
@@ -34,7 +34,7 @@ struct RootView: View {
     @Environment(OrbitModel.self) private var model
 
     var body: some View {
-        if model.profiles.isEmpty {
+        if model.needsSetup {
             OnboardingView()
         } else if model.lock.hasUnlocked {
             MainView().toast()

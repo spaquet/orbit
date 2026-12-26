@@ -42,6 +42,7 @@ struct PersonChatView: View {
                 }
             }
             .sheet(isPresented: $showsPrivacy) { NavigationStack { MessagePrivacyView().closeButton() } }
+            .coversChat(showsPrivacy)
             .task(id: account.live[id] == nil) {
                 // Look again a few times, less often each time, while this chat is open.
                 for wait in [0, 20, 60, 180] {

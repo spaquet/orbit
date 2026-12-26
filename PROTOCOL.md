@@ -171,7 +171,7 @@ Both use the same format.
 ## Implementation and proof
 
 - Use CryptoKit for the primitives on Apple platforms. On Android, use an established library such as Bouncy Castle or Tink. Never write custom primitives.
-- Check both Noise implementations against published test vectors. Keep a shared file of Orbit packets, valid and malformed, that both apps must parse identically.
+- Check both Noise implementations against published test vectors. Both apps must also parse the valid and malformed packets in [SamplePackets.json](OrbitTests/SamplePackets.json) identically. A sample without `content` must be rejected. Add samples when the format gains something, and never change existing ones for the same protocol version.
 - Build and test the packet format and encryption first, without Bluetooth. Add the radio after that.
 
 ### Background behavior on iOS

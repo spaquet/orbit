@@ -52,6 +52,7 @@ Changes to either flag apply to future meetings only. Copies already saved stay 
 - Recognize only the same authenticated remote profile. If a known person presents another profile, treat it as unknown. Never show a known-person badge, suggestion, notification or other link between the profiles.
 - Do not expose shared identifiers, keys or device metadata that link profiles. Never match on photos, names, bios or Bluetooth device identity. Account for transport-level correlation in the separate protocol design. Reused public content may still let people recognize each other.
 - Let users securely save another person’s public profile. Encrypt saved profiles, photos and permitted meeting details at rest. Protect keys with the iOS Keychain. Prevent disclosure through logs, caches, backups and app switcher previews.
+- When stored data can’t be read, say so and try again later. Never replace it with an empty profile or restart setup.
 
 ### App lock
 
@@ -141,7 +142,7 @@ Provide **Message privacy** in the profile and in every group’s details for me
 For every message, the sender can choose **Standard** or **Ephemeral** before sending. Show the selected mode in the composer and identify ephemeral messages to recipients. Apply the same rules in one-to-one, public group and private group chats. Preserve the sender’s choice across the mesh. Recipients and group admins cannot convert an ephemeral message to standard history.
 
 - **Standard.** Each participant may keep encrypted local history for up to 90 days, measured from the original send time. Reading, reopening or reconnecting never restarts the clock. Hide expired content immediately and purge it at the first opportunity, before displaying history after suspension or restart.
-- **Ephemeral.** Treat a message as read when its content is first presented to the recipient in the active, visible conversation, including through VoiceOver. Delivery, a notification, a chat list preview or opening a conversation with the message offscreen does not count. Keep unread content encrypted locally for at most 24 hours from the original send time, then delete it.
+- **Ephemeral.** Treat a message as read when its content is first presented to the recipient in the active, visible conversation, including through VoiceOver. Delivery, a notification, a chat list preview or opening a conversation with the message offscreen or below a sheet does not count. Keep unread content encrypted locally for at most 24 hours from the original send time, then delete it.
 - **On first read**, consume the message and delete its stored content. Keep only the in-memory presentation needed to finish reading it during that visit. Clear it when the recipient leaves the conversation, switches profiles, backgrounds the app or ends the session. Returning to the chat, restoring a window or receiving a duplicate must never reveal it again. Folding or unfolding the Duo while continuing to read is the same visit.
 - **In groups**, each participant consumes their own copy independently. One person reading a message must never remove another person’s unread copy. Deletion requires no network connection, public read receipt or group-wide acknowledgment.
 - Keep ephemeral content out of the sender’s persistent history, notification previews, chat list snippets, search indexes, quoted replies, forwarding, logs and backups. Delete derived copies of expired standard messages under Orbit’s control. Local history must never supply missed messages to offline participants.
@@ -295,3 +296,5 @@ Measure energy efficiency on physical devices with Instruments or equivalent too
 ## Open decisions
 
 - Confirm the protocol values marked † in [PROTOCOL.md](PROTOCOL.md) on physical devices.
+- Decide whether sharing resumes after Orbit restarts. The app currently resumes it, but only for the profile it was turned on for.
+- Decide whether to offer Image Playground styles on iOS 27 and later. The app hides them there because Apple’s documentation no longer confirms that processing stays on the device.

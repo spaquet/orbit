@@ -6,6 +6,7 @@ struct GroupChatView: View {
     @Environment(OrbitModel.self) private var model
     @Environment(Account.self) private var account
     @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         @Bindable var router = router
@@ -42,6 +43,8 @@ struct GroupChatView: View {
                     Button("Group access", systemImage: "info.circle") { router.showsGroupAccess.toggle() }
                 }
             }
+            // Without room beside the chat, the inspector is a sheet above it.
+            .coversChat(width == .compact && router.showsGroupAccess)
             .inspector(isPresented: $router.showsGroupAccess) {
                 NavigationStack { GroupAccessView(id: id) }
                     .environment(account)

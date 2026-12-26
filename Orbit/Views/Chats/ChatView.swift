@@ -130,7 +130,10 @@ private struct MessageRow: View {
 
     /// An ephemeral message counts as read only when a person can see it.
     private var isSeen: Bool {
-        isOnScreen && phase == .active && !isCaptured && !model.lock.isLocked && router.sheet == nil
+        // !!!: Privacy. Every condition matters. Tabs, pushed profiles and sheets keep this row alive while they hide it, and
+        // a message that arrives then must stay unread.
+        isOnScreen && phase == .active && !isCaptured && !model.lock.isLocked && !router.isCovered
+            && router.openThread(in: account) == thread
     }
 
     var body: some View {

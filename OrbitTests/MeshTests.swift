@@ -54,7 +54,7 @@ private final class Phone {
         var card = ProfileCard(noiseKey: keys.noiseKey, signingKey: keys.signingKey, name: name)
         card.allowsSaving = saving
         mesh = Mesh(links: port)
-        account = Account(
+        account = try Account(
             profile: LocalProfile(id: UUID(), card: card), keys: keys,
             vault: try Vault(directory: directory, key: keys.storage), mesh: mesh)
         account.onAlert = { [weak self] in self?.alerts.append($0) }
@@ -69,7 +69,7 @@ private final class Phone {
 
     /// Loads the same files again, as after a restart.
     func reopened() throws -> Account {
-        Account(profile: account.profile, keys: account.keys, vault: account.vault, mesh: Mesh(links: Air.Port()))
+        try Account(profile: account.profile, keys: account.keys, vault: account.vault, mesh: Mesh(links: Air.Port()))
     }
 }
 
@@ -328,6 +328,17 @@ struct RetentionTests {
         try vault.save(Older(blocked: [person]), as: "state")
         let state = try #require(try vault.load(AccountState.self, from: "state"))
         #expect(state.blocked == [person] && state.people.isEmpty)
+    }
+
+    @Test func unreadableStateIsNeverReplaced() throws {
+        let maya = try Phone("Maya")
+        maya.account.save()
+        let file = maya.directory.appending(path: "state")
+        var damaged = try Data(contentsOf: file)
+        damaged[damaged.count - 1] ^= 1
+        try damaged.write(to: file)
+        #expect(throws: (any Error).self) { try maya.reopened() }
+        #expect(try Data(contentsOf: file) == damaged)
     }
 
     @Test func storedFilesAreEncrypted() throws {

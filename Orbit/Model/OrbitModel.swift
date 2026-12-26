@@ -10,6 +10,8 @@ final class OrbitModel {
     var toast: String?
 
     private(set) var profiles: [LocalProfile] = []
+    /// Whether some stored profile couldn't be opened.
+    private(set) var hasUnreadableProfiles = false
     /// The selected profile with its own contacts, chats and groups.
     private(set) var account: Account?
     /// The person's choice. Bluetooth can still be off.
@@ -27,16 +29,38 @@ final class OrbitModel {
     init() {
         radio = BluetoothRadio()
         mesh = Mesh(links: radio)
-        let ids = store.ids()
+        openProfiles()
+    }
+
+    /// Reads every stored profile and loads the one selected last.
+    ///
+    /// iOS can relaunch Orbit before the first unlock after a restart, when keys and files can't be read yet. Nothing is
+    /// changed or erased then, and ``enterForeground()`` tries again.
+    private func openProfiles() {
+        profiles = []
+        hasUnreadableProfiles = false
+        guard let ids = try? store.ids() else {
+            hasUnreadableProfiles = true
+            return
+        }
         if ids.isEmpty { Keychain.removeAll() }
         for id in ids {
-            guard let (_, vault) = try? store.open(id),
-                  let profile = try? vault.load(LocalProfile.self, from: "profile") else { continue }
-            profiles.append(profile)
+            do {
+                if let (_, vault) = try store.open(id), let profile = try vault.load(LocalProfile.self, from: "profile") {
+                    profiles.append(profile)
+                } else {
+                    // The keys or the profile itself no longer exist: an interrupted deletion or creation left the rest behind.
+                    store.erase(id)
+                }
+            } catch {
+                hasUnreadableProfiles = true
+            }
         }
         sortProfiles()
         let saved = UserDefaults.standard.string(forKey: Setting.selected).flatMap(UUID.init(uuidString:))
         let selected = profiles.first { $0.id == saved }
+        // Loading another profile now would replace the saved selection before the next attempt can use it.
+        guard selected != nil || !hasUnreadableProfiles else { return }
         // Sharing continues only for the profile it was turned on for. If that profile can't be opened, stay hidden instead
         // of exposing another one.
         isSharing = selected != nil && UserDefaults.standard.bool(forKey: Setting.sharing)
@@ -44,8 +68,11 @@ final class OrbitModel {
         startMesh()
     }
 
+    /// Whether setup is still needed. Profiles that exist but can't be read must never lead back to setup.
+    var needsSetup: Bool { profiles.isEmpty && !hasUnreadableProfiles }
+
     /// Whether people nearby can see the selected profile right now.
-    var isVisible: Bool { isSharing && radio.status == .on }
+    var isVisible: Bool { isSharing && account != nil && radio.status == .on }
 
     // MARK: Profiles
 
@@ -57,8 +84,8 @@ final class OrbitModel {
         account = nil
         notifier.clearAll()
         UserDefaults.standard.set(profile?.id.uuidString, forKey: Setting.selected)
-        guard let profile, let (keys, vault) = try? store.open(profile.id) else { return }
-        let account = Account(profile: profile, keys: keys, vault: vault, mesh: mesh)
+        guard let profile, let (keys, vault) = try? store.open(profile.id),
+              let account = try? Account(profile: profile, keys: keys, vault: vault, mesh: mesh) else { return }
         account.onAlert = { [weak self] in self?.notify($0) }
         account.onResolved = { [weak self] in self?.resolve($0) }
         self.account = account
@@ -169,6 +196,7 @@ final class OrbitModel {
     /// Resumes foreground scanning and removes what expired meanwhile.
     func enterForeground() {
         radio.setInBackground(false)
+        if account == nil, !needsSetup { openProfiles() }
         account?.purge()
         Task { await notifier.refresh() }
     }

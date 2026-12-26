@@ -47,13 +47,17 @@ final class Account {
     @ObservationIgnored var announcedTags: [Data: GroupID] = [:]
 
     /// Loads a profile's stored state and removes what expired.
-    init(profile: LocalProfile, keys: ProfileKeys, vault: Vault, mesh: Mesh) {
+    ///
+    /// - Throws: An error when stored state exists but can't be read.
+    /// - Important: Never replace unreadable state with an empty one here. The next save would erase the profile's contacts,
+    ///   connections and groups for good.
+    init(profile: LocalProfile, keys: ProfileKeys, vault: Vault, mesh: Mesh) throws {
+        state = try vault.load(AccountState.self, from: "state") ?? AccountState()
         localID = profile.id
         self.profile = profile
         self.keys = keys
         self.vault = vault
         self.mesh = mesh
-        state = (try? vault.load(AccountState.self, from: "state")) ?? AccountState()
         purge()
     }
 

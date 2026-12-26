@@ -14,7 +14,7 @@ struct GroupRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(summary.name).fontWeight(.semibold).lineLimit(1)
                 Text(detail ?? summary.accessTitle).font(.subheadline).foregroundStyle(Color(.slate))
-                if showsAbout, !summary.about.isEmpty { Text(summary.about).font(.subheadline) }
+                if showsAbout, !summary.about.isEmpty { Text(summary.about).font(.subheadline).lineLimit(3) }
             }
             Spacer(minLength: 8)
             if let thread, account.state.unread.contains(thread) { UnreadMark() }

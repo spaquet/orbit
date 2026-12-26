@@ -29,7 +29,12 @@ struct ProfileDetailView: View {
                     Section("About") { Text(BioMarkup.attributed(card.bio)).lineSpacing(3) }
                 }
                 if person?.isSaved == true { meeting }
-                Section { LabeledContent("Profile ID", value: id.short) }
+                Section {
+                    LabeledContent("Profile ID", value: id.short)
+                    LabeledContent("Meeting details") { Text(card.allowsMeetingDetails ? "Allowed" : "Private") }
+                } footer: {
+                    if person?.isSaved == true { Text("Saved for \(account.profile.card.name).") } else { Text("Not saved.") }
+                }
             }
             .scrollContentBackground(.hidden)
             .background(alignment: .top) { Aura().frame(height: 360).ignoresSafeArea() }

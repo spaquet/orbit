@@ -56,6 +56,11 @@ final class Router {
     /// Lifetime chosen for the next message, when it differs from the profile's default.
     var lifetimes: [UUID: Bool] = [:]
 
+    /// Sheets currently above a conversation or Activity. See ``SwiftUICore/View/coversChat(_:)``.
+    var covers: Set<UUID> = []
+    /// Whether a sheet hides the selected tab, so nothing below it can be read.
+    var isCovered: Bool { sheet != nil || !covers.isEmpty }
+
     private static func follow(_ hasSelection: Bool, _ column: inout NavigationSplitViewColumn) {
         let target: NavigationSplitViewColumn = hasSelection ? .detail : .sidebar
         if column != target { column = target }

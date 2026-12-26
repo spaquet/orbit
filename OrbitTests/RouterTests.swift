@@ -34,6 +34,19 @@ struct RouterTests {
         #expect(router.chat == nil && router.chatColumn == .sidebar)
     }
 
+    @Test func sheetsCoverTheConversation() {
+        let router = Router()
+        #expect(!router.isCovered)
+        router.sheet = .newConversation
+        #expect(router.isCovered)
+        router.sheet = nil
+        let cover = UUID()
+        router.covers.insert(cover)
+        #expect(router.isCovered)
+        router.covers.remove(cover)
+        #expect(!router.isCovered)
+    }
+
     @Test func switchingProfilesForgetsDrafts() {
         let router = Router()
         router.tab = .profile

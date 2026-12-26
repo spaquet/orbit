@@ -13,7 +13,9 @@ struct ChatsView: View {
                     Section("Groups") {
                         ForEach(account.groups) { group in
                             NavigationLink(value: Router.Chat.group(group.id)) {
-                                GroupRow(summary: group.summary, detail: group.isActive ? nil : "No longer in group", thread: group.thread)
+                                GroupRow(
+                                    summary: group.summary, detail: group.isActive ? nil : "No longer in group",
+                                    showsAbout: group.isActive, thread: group.thread)
                             }
                         }
                     }
@@ -24,6 +26,9 @@ struct ChatsView: View {
                             NavigationLink(value: Router.Chat.person(person.id)) { row(person) }
                         }
                     }
+                }
+                if !account.chats.isEmpty || !account.groups.isEmpty {
+                    Section { Button("Create group", systemImage: "plus") { router.sheet = .newGroup } }
                 }
             }
             .listStyle(.insetGrouped)
@@ -43,10 +48,7 @@ struct ChatsView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Join a group", systemImage: "qrcode") { router.sheet = .joinGroup }
-                    Menu("New", systemImage: "square.and.pencil") {
-                        Button("New conversation", systemImage: "bubble.left") { router.sheet = .newConversation }
-                        Button("Create group", systemImage: "person.3") { router.sheet = .newGroup }
-                    }
+                    Button("New conversation", systemImage: "square.and.pencil") { router.sheet = .newConversation }
                 }
             }
         } detail: {
@@ -106,7 +108,7 @@ struct UnreadMark: View {
     }
 }
 
-/// Lists approved connections only.
+/// Lists approved connections only, saved or not. Also leads to a new group.
 struct NewConversationView: View {
     @Environment(Account.self) private var account
     @Environment(Router.self) private var router
@@ -114,16 +116,20 @@ struct NewConversationView: View {
     var body: some View {
         let people = account.chats.filter(\.isConnected)
         NavigationStack {
-            List(people) { person in
-                Button { router.open(.person(person.id)) } label: { PersonRow(id: person.id, name: person.card.name) }
-                    .buttonStyle(.plain)
+            List {
+                Section {
+                    ForEach(people) { person in
+                        Button { router.open(.person(person.id)) } label: {
+                            PersonRow(id: person.id, name: person.card.name).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } footer: {
+                    if people.isEmpty { Text("Connect with someone in People to start a chat.") }
+                }
+                Section { Button("Create group", systemImage: "plus") { router.sheet = .newGroup } }
             }
             .orbitForm()
-            .overlay {
-                if people.isEmpty {
-                    ContentUnavailableView("No connections yet", systemImage: "person.2", description: Text("Connect with someone in People to start a chat."))
-                }
-            }
             .navigationTitle("New conversation")
             .navigationBarTitleDisplayMode(.inline)
             .closeButton()

@@ -3,7 +3,8 @@ import Foundation
 import Testing
 @testable import Orbit
 
-private func bytes(_ hex: String) -> Data {
+/// Reads hexadecimal digits from a published vector or a sample.
+func bytes(_ hex: String) -> Data {
     var data = Data()
     var index = hex.startIndex
     while index < hex.endIndex {

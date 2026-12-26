@@ -41,9 +41,36 @@ extension View {
         }
     }
 
+    /// Marks a sheet that hides the conversation below it. Messages that arrive meanwhile stay unread.
+    ///
+    /// - Important: Privacy. Add this beside every `sheet` presented from a chat. Without it, an ephemeral message could be
+    ///   consumed below the sheet before anyone saw it.
+    /// - Parameter isCovered: Whether the sheet is visible now.
+    func coversChat(_ isCovered: Bool) -> some View {
+        modifier(ChatCover(isCovered: isCovered))
+    }
+
     /// Form background matching the design palette.
     func orbitForm() -> some View {
         scrollContentBackground(.hidden).background(Color(.mist))
+    }
+}
+
+private struct ChatCover: ViewModifier {
+    let isCovered: Bool
+    @Environment(Router.self) private var router
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isCovered, initial: true) { _, isCovered in
+                if isCovered { router.covers.insert(id) } else { uncover() }
+            }
+            .onDisappear(perform: uncover)
+    }
+
+    private func uncover() {
+        if router.covers.contains(id) { router.covers.remove(id) }
     }
 }
 

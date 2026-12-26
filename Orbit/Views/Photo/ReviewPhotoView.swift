@@ -4,6 +4,7 @@ import SwiftUI
 /// Crops and optionally adjusts a photo. The original stays available until Use Photo.
 struct ReviewPhotoView: View {
     let source: UIImage
+    /// Called before this screen closes. Nil for a photo from the library.
     let retake: (() -> Void)?
     let onUse: (Data) -> Void
 
@@ -52,8 +53,8 @@ struct ReviewPhotoView: View {
                     adjustments
                     if let retake {
                         Button("Retake") {
-                            dismiss()
                             retake()
+                            dismiss()
                         }
                         .secondaryAction()
                     }

@@ -45,6 +45,8 @@ struct PeopleView: View {
                 }
             }
             .onAppear { model.radio.boostDiscovery() }
+            // A name typed for one profile must not stay visible under another.
+            .onChange(of: account.localID) { query = "" }
         } detail: {
             NavigationStack {
                 if let id = router.person {
@@ -80,7 +82,7 @@ struct PeopleView: View {
             .listRowBackground(Color.clear)
         } else {
             let people = people
-            if filter != .met, query.isEmpty {
+            if filter != .met, query.isEmpty, !people.isEmpty {
                 Radar(people: people) { router.person = $0 }
                     .listRowBackground(Color.clear)
                     .listRowInsets(.init())
@@ -183,19 +185,35 @@ private struct Radar: View {
     var body: some View {
         GeometryReader { space in
             let size = space.size
+            let orbit = min(size.width * 0.78, 360)
             ZStack {
-                ForEach([1.0, 0.7, 0.4], id: \.self) { scale in
-                    Circle().stroke(Color.accentColor.opacity(0.22), lineWidth: 1.2).frame(width: size.height * scale)
-                }
+                EllipticalGradient(colors: [Color(.sky), .clear], center: .center)
+                Ellipse()
+                    .stroke(Color.accentColor.opacity(0.32), style: .init(lineWidth: 1, dash: [4, 4]))
+                    .frame(width: orbit, height: orbit / 1.48)
+                    .rotationEffect(.degrees(-16))
+                Ellipse()
+                    .stroke(Color.accentColor.opacity(0.24), lineWidth: 1)
+                    .frame(width: orbit * 0.64, height: orbit * 0.64 / 1.48)
+                    .rotationEffect(.degrees(-16))
+                pin.position(x: size.width * 0.43, y: size.height * 0.16)
+                pin.position(x: size.width * 0.79, y: size.height * 0.73)
                 Button("Bluetooth status", systemImage: "antenna.radiowaves.left.and.right") { router.sheet = .mesh }
                     .labelStyle(.iconOnly)
                     .font(.title2)
                     .foregroundStyle(.white)
                     .frame(width: 66, height: 66)
                     .background(Color(.cobalt), in: .circle)
+                    .background { Circle().fill(Color(.cobalt).opacity(0.15)).padding(-9) }
+                    .shadow(color: Color(.cobalt).opacity(0.27), radius: 8, y: 6)
                     .position(x: size.width / 2, y: size.height / 2)
                 ForEach(Array(zip(people, Self.spots)), id: \.0.id) { person, spot in
-                    Button { open(person.id) } label: { Avatar(photo: account.photo(of: person.id), size: spot.size) }
+                    Button { open(person.id) } label: {
+                        Avatar(photo: account.photo(of: person.id), size: spot.size)
+                            .padding(3)
+                            .background(Color(.cloud), in: .circle)
+                            .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
+                    }
                         .accessibilityLabel(person.name)
                         .position(x: size.width * spot.x, y: size.height * spot.y)
                 }
@@ -204,5 +222,11 @@ private struct Radar: View {
         }
         .frame(height: 250)
         .padding(.vertical, 12)
+    }
+
+    private var pin: some View {
+        Circle().fill(Color(.satellite)).frame(width: 9, height: 9)
+            .background { Circle().fill(Color(.satellite).opacity(0.15)).padding(-5) }
+            .accessibilityHidden(true)
     }
 }
