@@ -22,7 +22,7 @@ struct OnboardingView: View {
                     visual
                         .clipShape(.rect(cornerRadius: 29))
                         .frame(width: isWide ? space.size.width * 0.44 : nil,
-                               height: isWide ? nil : isTall ? space.size.height * 0.42 : min(230, space.size.height * 0.3))
+                               height: isWide ? nil : isTall ? space.size.height * 0.42 : min((space.size.width - 48) / OrbitArt.aspectRatio, space.size.height * 0.3))
                         .padding(.horizontal, isWide ? 0 : 24)
                 }
                 VStack(spacing: 0) {
@@ -256,34 +256,6 @@ private struct PermissionRow: View {
         case .allowed: "Allowed"
         case .off: "Off"
         }
-    }
-}
-
-/// The app mark circled by nearby people.
-private struct OrbitArt: View {
-    var body: some View {
-        GeometryReader { space in
-            let size = space.size
-            ZStack {
-                Aura().background(Color(.wash))
-                ellipse(size, width: 0.82, height: 0.47, angle: -22)
-                ellipse(size, width: 1.22, height: 0.68, angle: 24)
-                Image(.orbitMark).resizable().scaledToFit()
-                    .frame(width: min(size.width * 0.32, size.height * 0.5))
-                    .shadow(color: .black.opacity(0.15), radius: 12, y: 8)
-                Avatar(photo: nil, size: 56).position(x: size.width * 0.84, y: size.height * 0.24)
-                Avatar(photo: nil, size: 50).position(x: size.width * 0.15, y: size.height * 0.48)
-                Avatar(photo: nil, size: 46).position(x: size.width * 0.72, y: size.height * 0.84)
-            }
-            .frame(width: size.width, height: size.height)
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func ellipse(_ size: CGSize, width: CGFloat, height: CGFloat, angle: Double) -> some View {
-        Ellipse().stroke(.white.opacity(0.6), lineWidth: 1.6)
-            .frame(width: size.width * width, height: size.height * height)
-            .rotationEffect(.degrees(angle))
     }
 }
 

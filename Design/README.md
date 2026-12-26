@@ -65,7 +65,7 @@ The phone proportions come from the installed Xcode Duo simulator profile. The t
 
 This is an interactive design study with sample data in memory. QR artwork, Bluetooth, encryption, notifications, time limits and delivery states are illustrative. Each composer starts from the selected profile’s private default, initially Standard. The [product requirements](../REQUIREMENTS.md) track open decisions.
 
-The Orbit mark was rendered from the [Icon Composer document](../Orbit/Orbit.icon). Portraits are Unsplash samples used only for this prototype. Names and conversations are fictional.
+The Orbit mark was rendered from the [Icon Composer document](../Orbit/Orbit.icon). Portraits are Unsplash samples. The app’s Welcome screen also shows portraits 0, 1 and 2. Names and conversations are fictional.
 
 - [Portrait 0](https://images.unsplash.com/photo-1531123897727-8f129e1688ce)
 - [Portrait 1](https://images.unsplash.com/photo-1500648767791-00dcc994a43e)
