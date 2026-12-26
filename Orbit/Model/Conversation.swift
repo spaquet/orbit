@@ -1,0 +1,79 @@
+import Foundation
+import Observation
+
+/// Messages of one chat. Read ephemeral messages live only in `visit`, never on disk.
+@Observable
+final class Conversation: Identifiable {
+    let id: UUID
+    private var stored: [Message]
+    private var visit: [Message] = []
+    @ObservationIgnored private let vault: Vault
+
+    init(id: UUID, vault: Vault) {
+        self.id = id
+        self.vault = vault
+        stored = (try? vault.load([Message].self, from: Self.file(id))) ?? []
+        // Sending stopped with the previous session.
+        for index in stored.indices where stored[index].delivery == .sending { stored[index].delivery = .failed }
+        purge()
+    }
+
+    static func file(_ id: UUID) -> String { "thread-\(id.uuidString)" }
+
+    var messages: [Message] {
+        let now = Date.now
+        return (stored + visit).filter { !$0.isExpired(now: now) || visit.contains($0) }.sorted { $0.arrivedAt < $1.arrivedAt }
+    }
+
+    var hasUnreadEphemeral: Bool { stored.contains(where: \.isEphemeral) }
+
+    func contains(_ id: MessageID) -> Bool {
+        stored.contains { $0.id == id } || visit.contains { $0.id == id }
+    }
+
+    func add(_ message: Message) {
+        // The sender's own ephemeral messages never reach storage.
+        if message.isEphemeral, message.isMine {
+            visit.append(message)
+        } else {
+            stored.append(message)
+            save()
+        }
+    }
+
+    /// Consumes an ephemeral message on first view and deletes its stored copy.
+    func read(_ id: MessageID) {
+        guard let index = stored.firstIndex(where: { $0.id == id && $0.isEphemeral }) else { return }
+        visit.append(stored.remove(at: index))
+        save()
+    }
+
+    func setDelivery(_ delivery: Message.Delivery, of id: MessageID) {
+        if let index = visit.firstIndex(where: { $0.id == id }) {
+            visit[index].delivery = delivery
+        } else if let index = stored.firstIndex(where: { $0.id == id }) {
+            stored[index].delivery = delivery
+            save()
+        }
+    }
+
+    /// Clears what was readable only during this visit.
+    func endVisit() {
+        if !visit.isEmpty { visit = [] }
+    }
+
+    func purge(now: Date = .now) {
+        let current = stored.filter { !$0.isExpired(now: now) }
+        guard current.count != stored.count else { return }
+        stored = current
+        save()
+    }
+
+    private func save() {
+        if stored.isEmpty {
+            vault.remove(Self.file(id))
+        } else {
+            try? vault.save(stored, as: Self.file(id))
+        }
+    }
+}

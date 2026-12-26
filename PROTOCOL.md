@@ -1,6 +1,6 @@
 # Orbit protocol, version 1
 
-**Status:** approved starting point. Nothing here is implemented. Numbers marked † are starting points to confirm on physical devices.
+**Status:** implemented in the iOS app and covered by its unit tests, including a published Noise test vector and simulated relays. Nothing is verified over Bluetooth on physical devices yet. Numbers marked † are starting points to confirm there.
 
 This is the shared contract for iPhone, iPad, Mac and Android. The [requirements](REQUIREMENTS.md) take precedence.
 
@@ -9,8 +9,8 @@ This is the shared contract for iPhone, iPad, Mac and Android. The [requirements
 - Service UUID `B632F23D-2D86-4262-917A-95569942C673`. Characteristic UUID `99022C2A-A347-4D62-BA22-F383C315EFC5`, supporting write without response and notify.
 - Advertise the service UUID only. Never include a device name, profile data or a routing ID. iOS allows apps to advertise only a name and service UUIDs, so Android must not depend on manufacturer or service data.
 - Android requests an MTU of 517 before sending data. iOS negotiates automatically, so read the actual write and notification limits for each link.
-- A mesh packet is at most 512 bytes. When a link carries less, split the packet into link segments and rejoin them at the next phone. Each segment starts with one byte holding a last-segment flag (bit 7) and an index (bits 0–6). Other limits never depend on the MTU of a single link.
-- Keep at most 6 outgoing links†. If two phones connect in both directions, keep one link.
+- A mesh packet is at most 512 bytes. When a link carries less, split the packet into link segments and rejoin them at the next phone. Every write and notification, even a packet that fits in one, starts with one byte holding a last-segment flag (bit 7) and an index (bits 0–6). Other limits never depend on the MTU of a single link.
+- Keep at most 6 outgoing links†. If two phones connect in both directions, keep the link opened by the phone with the lower routing ID.
 
 The service UUID reveals that a phone runs Orbit. This cannot be hidden while strangers can discover each other.
 
@@ -40,11 +40,11 @@ All integers are big-endian. The header is 34 bytes, leaving up to 478 bytes of 
 | `0x10` | Handshake | 7 | Noise handshake message |
 | `0x11` | Encrypted | 7 | 8-byte counter and Noise ciphertext |
 | `0x12` | Group message | 7 | Group tag, nonce and ciphertext |
-| `0x20` | Fragment | As original | 8-byte set ID, 2-byte index, 2-byte count and up to 466 bytes |
+| `0x20` | Fragment | As original | 8-byte set ID, 2-byte index, 2-byte count and up to 466 bytes of the complete original packet, header included |
 
 - Drop packets with an unknown version, inconsistent length, more than 7 links remaining or a creation time more than 120 seconds away† from the local clock.
 - Remember the source and packet ID of recent packets, up to 1,000 entries for 5 minutes†. Process and relay each packet once.
-- Decrement links remaining before relaying. With 6 or more neighbors, cap broadcasts at 5 before decrementing. Wait a random 10–220 ms† and cancel the relay when a neighbor has already sent it. Never return a packet to the link it came from.
+- Decrement links remaining before relaying. With 6 or more neighbors, cap broadcasts at 5 before decrementing. Wait a random 10–220 ms† and skip each neighbor that sent the same packet meanwhile. Other neighbors still receive it, because a Bluetooth link reaches only one phone. Send a directed packet over the freshest shortest known route, and flood it only when no route is known. Never return a packet to the link it came from.
 - Reassemble at the destination only. Relays forward fragments without joining them. Allow at most 32 fragments per set, 64 sets in progress and 30 seconds† per set.
 - Do not compress packets. Encrypted content cannot shrink, so [text is compressed](#text-and-compression) before encryption.
 - The header is not authenticated. Treat hop counts and presence as hints. Only a completed handshake proves who is there.
@@ -61,7 +61,7 @@ All integers are big-endian. The header is 34 bytes, leaving up to 478 bytes of 
 
 1. A shared profile broadcasts presence every 4 seconds while isolated and every 15–30 seconds once connected†.
 2. A phone that also shares a profile starts a Noise `XX` handshake with a new routing ID. The profile keys travel encrypted. Limit concurrent handshakes in crowded places and handshake direct neighbors first.
-3. Inside the session, each side sends its profile ID, public keys, username, bio, both flags and photo hash, with a signature over the handshake hash. The receiver checks that the X25519 key matches the session.
+3. Inside the session, each side sends its profile ID, public keys, username, bio, both flags and photo hash, with a signature over the handshake hash and the profile. The receiver checks that the X25519 key matches the session.
 4. A known profile ID is recognized as a saved contact. Any other profile is shown as new.
 5. The photo is requested only when its hash is not already held.
 
@@ -81,6 +81,8 @@ Encrypted payloads carry an inner type, a random 16-byte message ID and the cont
 | Delivery acknowledgment | Sent after validation. Never means read |
 | Group invitation, request, decision, state, report | As authorized below |
 
+The [content encoding](#content-encoding) lists the exact fields.
+
 Include the packet counter as the Noise nonce and reject repeats with a sliding window of 1,024. Start a new session at least every hour†.
 
 ### Text and compression
@@ -94,11 +96,11 @@ Include the packet counter as the Noise nonce and reject repeats with a sliding 
 
 ## Groups
 
-- A group has a random 16-byte ID, a name, an image hash, an admin list, a ban list, a 32-byte key and an epoch number. Private groups also have a member list, limited to 64 members†. Public groups have a description and no member list. The ban list holds up to 128 profile IDs†.
-- Admins sign each group state and send it over private sessions. Accept it only when signed by an admin listed in the state already held. Keep the signed states that changed the admin list, so that a phone that was away can check each change in order.
+- A group has a random 16-byte ID, a name, an image hash, an admin list of up to 16 profiles, a ban list, a 32-byte key and an epoch number. Private groups also have a member list, limited to 64 members†. Public groups have a description and no member list. The ban list holds up to 128 profile IDs†.
+- Admins sign each group state and send it over private sessions. The signature covers a hash of the key, so an old state can prove a change of admins without revealing its key. Accept a state only when signed by an admin listed in the state already held. A new member accepts the first state from the admin who admitted them. Keep the signed states that changed the admin list, so that a phone that was away can check each change in order.
 - In a public group, any participant can pass on the current signed state. A phone that can no longer read the group asks the source of the group’s notice for it.
 - Every private group membership change creates a new random key and raises the epoch. In any group, so does a change to the admins, ban list, name, image or description. Removed members cannot read later messages. New members cannot read earlier ones.
-- If two admins make changes at once, both states have the same epoch. All members keep the state with the lower key value, and the losing admin reapplies the change. A removal or ban must be reapplied automatically.
+- If two admins make changes at once, both states have the same epoch. All members keep the state with the lower key value, and the losing admin reapplies the change. Each state holds the key hash of the state it was made from, which also reveals a conflict when the other admin is one epoch ahead. A removal or ban must be reapplied automatically.
 - Encrypt messages with ChaCha20-Poly1305 and a random nonce. The author signs the group ID, epoch, message ID, time, lifetime and text inside the ciphertext, because any member could otherwise write as someone else.
 - Messages carry an 8-byte tag derived from the group key and the current hour instead of the group ID, so relays cannot follow a group over time.
 - Members who were away receive the current state when they next reach an admin. They never receive missed messages.
@@ -112,6 +114,47 @@ Include the packet counter as the Noise nonce and reject repeats with a sliding 
 - QR invitations contain a random single-use secret, the admin’s temporary routing ID and an expiry of 2 minutes†. The admin accepts it once, over a direct link.
 
 The group design is custom. Messaging Layer Security (RFC 9420) is a reviewed standard, but it needs members to agree on the order of changes, which a mesh that splits and merges cannot guarantee. Obtain an independent security review before release.
+
+## Content encoding
+
+Integers are big-endian. A *field* is a 2-byte length followed by that many bytes. A *hash field* is empty or 32 bytes. Dates are 8-byte Unix seconds. Reject unknown flags, wrong lengths and trailing bytes.
+
+An encrypted payload decrypts to a 1-byte type, a 16-byte message ID, a content field and zero padding. Pad to 96, 192 or 454 bytes, then to a multiple of 256. The Noise prologue is `orbit-mesh-v1` and handshake payloads are empty.
+
+| Type | Content |
+| --- | --- |
+| `00` Alive | None. Refreshes a route |
+| `01` Profile | Profile ID, X25519 key, Ed25519 key, name field, bio field, flags (bit 0 meeting details, bit 1 saving), photo hash field, signature. Sign `orbit-card-v1`, the handshake hash and the preceding content |
+| `02` Photo request | Hash, 1-byte part index |
+| `03` Photo part | Hash, 1-byte index, 1-byte count, bytes field |
+| `04` Next routing ID | 8 bytes |
+| `05` Acknowledgment | Message ID |
+| `10` Emoji | Text field with exactly one emoji |
+| `11`, `13`, `14` Connection request, connection ended, save request | None |
+| `12`, `15` Connection response, save response | 1 byte, 1 for accepted |
+| `16` Text | Flags (bit 0 ephemeral, bit 1 compressed), send date, text field |
+| `20` Group sync | Group ID, 4-byte epoch held |
+| `21` Group state | Key field, empty for an older state, then the state |
+| `22` Access request | Group tag |
+| `23` Request declined | Group name field |
+| `24`, `25` Access removed, member left | Group ID |
+| `26` Report | Group ID, reported profile ID, reason (1 spam, 2 harassment, 3 inappropriate, 4 other) |
+| `27` Report resolved | Group ID, reported profile ID, reporter profile ID |
+| `28`, `2A` Invitation opened, invitation accepted | 16-byte secret |
+| `29` Invitation details | Group summary |
+
+- Acknowledge types `10` and above after accepting them. Retries reuse the message ID in a new encrypted packet. Answer a repeat with the same acknowledgment and process it once.
+- Answer a text from a profile that is not connected with `13`, so that both phones agree again.
+- A **group summary** is a private flag, name field, image hash field and description field. A **member** is an X25519 key, an Ed25519 key and a name field of up to 40 bytes.
+- A **group state** is the group ID, 4-byte epoch, summary, requests flag, closed flag, admins, members, banned profile IDs, key hash, previous key hash, signer profile ID and signature. Lists start with a 1-byte count. Sign `orbit-group-v1` and the preceding content.
+- A **group notice** is the tag followed by the summary.
+- A **group message** is the tag followed by a ChaCha20-Poly1305 nonce, ciphertext and authentication tag, with the group tag as associated data. The plaintext is the group ID, epoch, message ID, author, text content as in type `16`, and a signature over `orbit-group-text-v1` and the preceding content.
+- Derive keys with HKDF-SHA256, no salt and these labels: `orbit-group-tag-v1` and `orbit-group-text-v1` from the group key, `orbit-lookup-v1` from the X25519 secret of two contacts. A group tag is the first 8 bytes of the HMAC of the 4-byte hour number.
+- A **QR invitation** is `ORBIT1:` and the Base64 of the secret, routing ID and expiry date.
+
+### Bio formatting
+
+A bio is text where `**` turns bold on or off and `*` turns italic on or off. A backslash before `*` or another backslash makes it literal. Read three asterisks as bold, then italic. Show everything else as plain text, including links.
 
 ## Profile and group images
 
