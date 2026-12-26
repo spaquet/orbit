@@ -2,6 +2,22 @@
 
 Open [index.html](index.html) directly in a browser. All scripts, drawings and sample portraits are local. Reload to reset the session.
 
+## Run onboarding
+
+Select **Try onboarding** for one continuous three-step walkthrough. Start at Welcome, review Bluetooth and notifications independently, then create a profile. Try declining Bluetooth and completing setup offline. Go back to change decisions or use **Restart** to repeat the test. Prompts and photo selection are simulated. Selecting another flow restores the sample accounts.
+
+## Profile photo walkthrough
+
+In **Try onboarding** (step 3) or **Identity → Edit profile**, select **Choose photo**. Pick a sample from **Photo Library** or use **Take Photo** and try **Retake**. Review the circular crop, then select **Use Photo** to update the draft. Closing the review discards the candidate. Save or finish setup to commit it.
+
+The demo simulates a supported device. Try **Style with Apple Intelligence**, then switch between the sample illustration and **Show Original** before accepting. The demo uses local portraits and a visual effect. It never opens a real camera, reads the library or invokes a model.
+
+### Native photo controls
+
+- Present a confirmation dialog, [PhotosPicker](https://developer.apple.com/documentation/photosui/photospicker) for one image, or a still camera with a just-in-time permission prompt. If capture fails or is denied, return to the source choices with an explanation. If a library item is unavailable offline, offer another selection. Preserve form edits throughout.
+- Check SwiftUI’s `supportsImagePlayground` before offering [Image Playground](https://developer.apple.com/documentation/imageplayground). Pass the selected image to `imagePlaygroundSheet` as `sourceImage`. Restrict `imagePlaygroundGenerationStyle` to supported on-device styles such as illustration, excluding external providers. Hide styling if local processing cannot be assured.
+- Let the person suggest a setting such as “a garden at dusk” in the system sheet. Describe the result as a new interpretation. Return to review on completion or cancellation. Keep **Use Photo** available without styling. Apply the same [photo privacy and thumbnail rules](../REQUIREMENTS.md#profile-photos) to both versions.
+
 ## Explore the flows
 
 Use the flow selector at the top left. Each device is interactive. Select the caption beneath a device to jump to another screen. The layout switcher uses the most recently selected device for Folded and Unfolded previews.
@@ -9,10 +25,21 @@ Use the flow selector at the top left. Each device is interactive. Select the ca
 | Flow | Try |
 | --- | --- |
 | Discovery | Compare direct connections with two-hop contacts and saved people. Select an avatar, send an emoji or open a chat. The rings are illustrative and convey no physical distance. |
-| Messaging | Change the message lifetime above the composer. Send a message, then leave the chat and return. Check interactions in Activity. |
-| Groups | Choose public or private, toggle access requests, review an applicant and inspect the in-person invitation sheet. |
-| Identity | Edit a bio, choose a sample portrait, change meeting privacy and switch profiles. Switching stops sharing. |
-| Onboarding | Preview the first launch, profile setup and Bluetooth and notification permissions. |
+| Messaging | Try a web link in a direct or group chat. Confirm the destination to open it in a browser. Change the message lifetime above the composer. Send a message, then leave the chat and return. Check interactions in Activity. |
+| Groups | Choose public or private, toggle access requests, open Message privacy, review an applicant and inspect the in-person invitation sheet. |
+| Identity | Try the Bold, Italic and Emoji buttons in a bio, choose a sample portrait, change meeting privacy and switch profiles. Switching stops sharing. |
+| Onboarding | Try both permission outcomes and switch layouts while composing your bio. |
+
+## Duo previews
+
+- **Folded** uses a compact navigation stack and bottom tabs. The cover is modeled at 466 × 678 points.
+- **Unfolded** uses the inner display in landscape at 951 × 669 points. Choose a person or thread in the list, expand a detail, edit beside a live preview or open group access alongside the conversation.
+- **Tabletop** rotates the inner display to 669 × 951 points and simulates a horizontal fold. Open a conversation to read above the fold and compose below it.
+- **Overview** compares three separate phone mockups. It is disabled during the walkthrough to keep setup sequential.
+
+Keep a single floating [iOS tab bar](https://developer.apple.com/design/human-interface-guidelines/tab-bars) at the bottom of the inner display. Reserve space for the bar and home indicator below both panes. Keep the full portrait inside the profile scroll area at its initial position.
+
+These proportions come from the installed Xcode Duo simulator profile. In SwiftUI, respond to actual available space and system-reserved regions. Use NavigationSplitView for list/detail navigation and consider [ArrangementView](https://developer.apple.com/documentation/swiftui/arrangementview) for posture-dependent layouts on iOS 27.1 and later. Keep the iOS 26 fallback adaptive.
 
 ## Native handoff
 
@@ -34,3 +61,7 @@ The Orbit mark was rendered from the [Icon Composer document](../Orbit/Orbit.ico
 - [Portrait 5](https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d)
 - [Portrait 6](https://images.unsplash.com/photo-1535713875002-d1d0cf377fde)
 - [Portrait 7](https://images.unsplash.com/photo-1526510747491-58f928ec870f)
+
+## Profile layout check
+
+With Node and Playwright available, run `node Design/check-layout.cjs` from the repository root. Set `CHROME_CHANNEL=chrome` to use an installed Chrome browser. The check opens the local prototype at 2× resolution in both appearances and verifies the portrait, action bounds, painted Message button edges and bottom tab placement.

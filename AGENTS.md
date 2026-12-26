@@ -9,12 +9,14 @@ Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavio
 - Support iOS 26.0 and later. Keep the minimum deployment target at 26.0.
 - Use the latest stable Swift toolchain and SwiftUI. Guard newer APIs with availability checks.
 - Follow Apple's Human Interface Guidelines and use standard Apple components wherever possible.
-- Support iPhone Duo folded and unfolded. Use compact navigation when folded and related panes when unfolded. Respect fold regions and preserve navigation, selection, sharing state and drafts across transitions. Test actual fold changes, not just compilation.
+- Support iPhone Duo folded and unfolded. Use compact navigation when folded and related panes when unfolded. Keep the iPhone tab bar at the bottom when unfolded. Respect fold regions and preserve navigation, selection, sharing state and drafts across transitions. Test actual fold changes, not just compilation.
+- Keep first launch to three screens at most. Explain and request Bluetooth and notification permissions independently during setup. Support denial and preserve progress through posture changes.
 - Follow the system appearance and verify both light and dark themes.
 
 ## Profiles and privacy
 
 - Include a standardized Bluetooth-optimized photo without metadata, username, independent profile ID, privacy flag and formatted bio with emoji.
+- Provide Bold, Italic and Emoji controls in the bio editor with a live preview. Keep Markdown syntax optional.
 - Offer Send Emoji on a reachable person’s profile. Deliver one emoji privately as a standalone interaction without creating or opening a chat. Keep the emoji and sender out of system alerts.
 - Share at most one profile. Keep contacts, matches, and notifications separate for each local profile.
 - Authenticate remote profiles independently. Never correlate profiles using device identifiers, keys, names, photos, or other metadata. Retire old advertisements, connections, and pending events when sharing changes.
@@ -41,6 +43,8 @@ Read [the app requirements](REQUIREMENTS.md) before changing user-facing behavio
 - Let senders choose ephemeral or standard per message in direct, public group and private group chats. Default local history to at most 90 days. Never use history for offline delivery.
 - Consume ephemeral content independently per recipient on first viewing. Delete the stored copy on read, keep only the current on-screen presentation and never restore it on return. Exclude it from previews, quotes, logs, search and backups.
 - Protect every screen against capture using supported APIs. Conceal content in app switcher snapshots and during detected recording or mirroring. iOS screenshot callbacks arrive after capture. Never promise screenshot prevention on iOS.
+- Show Message privacy to all group members. Explain audience and retention without overriding the sender’s lifetime choice.
+- Recognize HTTP and HTTPS links locally in chat. Confirm before opening the external browser. Never fetch remote previews or execute message markup.
 - Require an explicit public or private choice when creating a group. Scope membership and administrator privileges to the active profile.
 - Admit private members through an in-person admin QR invitation or an admin-approved request when requests are enabled. Use QR only for invitation verification. Complete admission over BLE.
 - Encrypt private group content end to end. Enforce membership and admin authorization at the protocol level. Keep private group keys out of QR codes and away from nonmember relays.
