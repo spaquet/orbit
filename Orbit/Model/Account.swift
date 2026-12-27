@@ -63,6 +63,13 @@ final class Account {
         self.vault = vault
         self.mesh = mesh
         purge()
+        Task { [weak self, vault, threads] in
+            for thread in threads {
+                let messages = await Self.readMessages(of: thread, from: vault)
+                self?.adopt(messages, as: thread)
+            }
+            self?.purge()
+        }
     }
 
     var id: ProfileID { profile.card.id }
@@ -75,7 +82,24 @@ final class Account {
 
     // MARK: Conversations
 
-    /// The messages of a thread, loaded on first use.
+    /// The conversations of every known person and group.
+    private var threads: [UUID] { state.people.values.map(\.thread) + state.groups.values.map(\.thread) }
+
+    @concurrent
+    private nonisolated static func readMessages(of thread: UUID, from vault: Vault) async -> [Message] {
+        Conversation.load(thread, from: vault)
+    }
+
+    /// Keeps a conversation that was read in the background.
+    ///
+    /// - Important: Keep both checks. The thread may have been opened or received a message meanwhile, and replacing it would
+    ///   lose that message. It may also have been deleted, and keeping it would bring erased messages back.
+    private func adopt(_ messages: [Message], as thread: UUID) {
+        guard conversations[thread] == nil, threads.contains(thread) else { return }
+        conversations[thread] = Conversation(id: thread, vault: vault, stored: messages)
+    }
+
+    /// The messages of a thread. Loads them now if the background hasn't reached them yet.
     func conversation(_ thread: UUID) -> Conversation {
         if let conversation = conversations[thread] { return conversation }
         let conversation = Conversation(id: thread, vault: vault)
@@ -140,17 +164,19 @@ final class Account {
     }
 
     /// Deletes expired messages, requests and replay records.
+    ///
+    /// Skips conversations that aren't loaded yet, so launch never waits for them. They remove expired messages as they load.
     func purge(now: Date = .now) {
         lastPurge = now
         let day: TimeInterval = 86_400
-        let threads = state.people.values.map(\.thread) + state.groups.values.map(\.thread)
-        for thread in threads { conversation(thread).purge(now: now) }
+        for conversation in conversations.values { conversation.purge(now: now) }
+        let threads = Set(threads)
         state.received = state.received.filter { now.timeIntervalSince($0.value) < day + Packet.clockTolerance }
         state.awaitedAdmins = state.awaitedAdmins.filter { now.timeIntervalSince($0.value) < day }
         state.requests.removeAll { now.timeIntervalSince($0.date) > day }
         state.emoji.removeAll { now.timeIntervalSince($0.date) > 7 * day }
         state.events.removeAll { now.timeIntervalSince($0.date) > 30 * day }
-        let expired = state.unread.filter { !threads.contains($0) || conversation($0).messages.isEmpty }
+        let expired = state.unread.filter { !threads.contains($0) || conversations[$0]?.messages.isEmpty == true }
         state.unread.subtract(expired)
         save()
         for thread in expired { onResolved?(thread) }

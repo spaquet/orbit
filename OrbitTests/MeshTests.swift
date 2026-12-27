@@ -354,6 +354,47 @@ struct RetentionTests {
         #expect(restarted.conversation(thread).messages.isEmpty)
     }
 
+    @Test func backgroundLoadingKeepsNewAndDeletedMessagesRight() async throws {
+        let (maya, theo, kai) = (try Phone("Maya"), try Phone("Theo"), try Phone("Kai"))
+        for other in [theo, kai] {
+            Air.link(maya, other)
+            #expect(await meet(maya, other))
+            #expect(await connect(maya, other))
+            maya.account.sendText("Before", ephemeral: false, to: other.id)
+            #expect(await eventually { maya.account.conversation(maya.account.person(other.id)!.thread).messages.first?.delivery == .delivered })
+        }
+        let kept = try #require(maya.account.person(theo.id)?.thread)
+        let deleted = try #require(maya.account.person(kai.id)?.thread)
+        maya.account.state.unread = [deleted]
+
+        // Both happen before the background had a chance to run.
+        let restarted = try maya.reopened()
+        restarted.conversation(kept).add(Message(id: .random(), text: "After", sentAt: .now, isEphemeral: false))
+        restarted.removePerson(kai.id)
+        try await Task.sleep(for: .milliseconds(300))
+
+        #expect(restarted.conversation(kept).messages.map(\.text) == ["Before", "After"])
+        #expect(Conversation.load(kept, from: maya.account.vault).map(\.text) == ["Before", "After"])
+        #expect(Conversation.load(deleted, from: maya.account.vault).isEmpty)
+        #expect(!restarted.state.unread.contains(deleted))
+    }
+
+    @Test func expiredMessagesDisappearAfterLaunch() async throws {
+        let (maya, theo) = (try Phone("Maya"), try Phone("Theo"))
+        Air.link(maya, theo)
+        #expect(await meet(maya, theo))
+        #expect(await connect(maya, theo))
+        let thread = try #require(maya.account.person(theo.id)?.thread)
+        let old = Message(id: .random(), author: theo.account.me, text: "Old", sentAt: .now - 91 * 86_400, isEphemeral: false)
+        try maya.account.vault.save([old], as: Conversation.file(thread))
+        maya.account.state.unread = [thread]
+        maya.account.save()
+        // Nobody opens the chat. The background load alone must erase the file and the unread mark.
+        let restarted = try maya.reopened()
+        #expect(await eventually { restarted.state.unread.isEmpty })
+        #expect(Conversation.load(thread, from: maya.account.vault).isEmpty)
+    }
+
     @Test func historyExpiresFromSendTime() throws {
         let vault = try Vault(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), key: ProfileKeys().storage)
         let conversation = Conversation(id: UUID(), vault: vault)

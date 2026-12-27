@@ -10,17 +10,27 @@ final class Conversation: Identifiable {
     @ObservationIgnored private let vault: Vault
 
     /// Loads the stored messages and removes expired ones.
-    init(id: UUID, vault: Vault) {
+    convenience init(id: UUID, vault: Vault) {
+        self.init(id: id, vault: vault, stored: Self.load(id, from: vault))
+    }
+
+    /// Takes messages already read with ``load(_:from:)`` and removes expired ones.
+    init(id: UUID, vault: Vault, stored messages: [Message]) {
         self.id = id
         self.vault = vault
-        stored = (try? vault.load([Message].self, from: Self.file(id))) ?? []
+        stored = messages
         // Sending stopped with the previous session.
         for index in stored.indices where stored[index].delivery == .sending { stored[index].delivery = .failed }
         purge()
     }
 
+    /// Reads and decrypts the stored messages. Safe to call away from the main thread.
+    nonisolated static func load(_ id: UUID, from vault: Vault) -> [Message] {
+        (try? vault.load([Message].self, from: file(id))) ?? []
+    }
+
     /// Name of the vault file that holds a conversation.
-    static func file(_ id: UUID) -> String { "thread-\(id.uuidString)" }
+    nonisolated static func file(_ id: UUID) -> String { "thread-\(id.uuidString)" }
 
     /// Stored messages and those of this visit, oldest first. A message being read stays visible even if it expires meanwhile.
     var messages: [Message] {
