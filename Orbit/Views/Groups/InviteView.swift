@@ -4,6 +4,7 @@ import SwiftUI
 /// Shows a short-lived, single-use code to someone standing next to the admin.
 struct InviteView: View {
     let id: GroupID
+    @Environment(OrbitModel.self) private var model
     @Environment(Account.self) private var account
     @Environment(\.dismiss) private var dismiss
     @State private var code: Image?
@@ -17,7 +18,7 @@ struct InviteView: View {
                     Group {
                         if hasJoined {
                             ContentUnavailableView("They’ve joined", systemImage: "checkmark.circle")
-                        } else if let code {
+                        } else if model.isVisible, let code {
                             code.interpolation(.none).resizable().scaledToFit()
                                 .padding(16)
                                 .frame(maxWidth: 260)
@@ -25,7 +26,7 @@ struct InviteView: View {
                                 .background(.white, in: .rect(cornerRadius: 20))
                                 .accessibilityLabel("Invitation code")
                         } else {
-                            ContentUnavailableView("Turn on sharing to invite people.", systemImage: "eye.slash")
+                            ContentUnavailableView("Turn on sharing and Bluetooth to invite people.", systemImage: "eye.slash")
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -40,8 +41,8 @@ struct InviteView: View {
             .navigationBarTitleDisplayMode(.inline)
             .closeButton()
         }
-        .task(id: hasJoined) {
-            while !hasJoined, !Task.isCancelled {
+        .task(id: [hasJoined, model.isVisible]) {
+            while !hasJoined, model.isVisible, !Task.isCancelled {
                 code = account.makeInvitation(for: id).flatMap { Self.image($0.code) }
                 // Renews early, so the code on screen never expires while someone scans it.
                 try? await Task.sleep(for: .seconds(Invitation.lifetime - 5))

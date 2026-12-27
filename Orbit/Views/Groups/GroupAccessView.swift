@@ -31,7 +31,7 @@ struct GroupAccessView: View {
                 }
                 if isAdmin, group.summary.isPrivate {
                     Section {
-                        Button("Invite in person", systemImage: "qrcode") { isInviting = true }.disabled(!model.isVisible)
+                        Button("Invite in person", systemImage: "qrcode") { isInviting = true }
                         Toggle("Allow requests", isOn: Binding { group.state.allowsRequests } set: { account.change(id, .allowRequests($0)) })
                     } footer: {
                         Text(model.isVisible

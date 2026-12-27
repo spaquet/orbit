@@ -69,7 +69,7 @@ An alert, concealed view or offscreen message never counts as a read. Leaving th
 | --- | --- |
 | Chats → Create group → Public or Private | Choose a name and image. Public groups allow a short description. Private groups offer access requests. Review visibility before creating. |
 | Chats → QR icon → Join a group | Review Sunset Club and join, or request Weekend Walks access. Simulate scan illustrates in-person admission. Native QR verifies the invitation and direct Bluetooth completes admission. |
-| Group chat → header or ⓘ → Group access | Everyone in the group has Message privacy. Admins also have Edit and Banned people. Photo Walks admins can Invite in person, toggle Allow requests and review applicants here or in Activity. |
+| Group chat → header or ⓘ → Group access | Everyone in the group has Message privacy. Admins also have Edit and Banned people. Admins of a private group can also open Invite in person from the QR button in the chat. Photo Walks admins can Invite in person, toggle Allow requests and review applicants here or in Activity. |
 | Private group → Group access → Members | Tap a person for actions, or choose Leave group. Compare Photo Walks as admin with Weekend Walks after a simulated scan as a member. |
 | Public group → Group access | No member list or count, even for admins. Anyone can see who posts. Leave group is here. Compare Trail Notes as admin with City Prints as a member. |
 
