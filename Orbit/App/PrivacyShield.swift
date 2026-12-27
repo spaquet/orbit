@@ -85,7 +85,10 @@ private final class CoverWindow: UIWindow {
     /// Re-evaluates visibility whenever an observed value changes.
     private func track() {
         let isCovered = withObservationTracking {
-            status.isCaptured || (hasProfiles() && (lock.isLocked || !status.isActive))
+            // !!!: Read every value before combining them. `||` skips the rest once one is true, and a skipped value isn't
+            // observed. While locked, Orbit would miss becoming active and never show the unlock prompt.
+            let (isCaptured, isActive, isLocked) = (status.isCaptured, status.isActive, lock.isLocked)
+            return isCaptured || (hasProfiles() && (isLocked || !isActive))
         } onChange: { [weak self] in
             // !!!: Workaround. `onChange` runs once and before the new value is stored, so read again in the next turn.
             Task { @MainActor in self?.track() }
@@ -94,7 +97,13 @@ private final class CoverWindow: UIWindow {
         if isCovered, isHidden { windowScene?.windows.forEach { $0.endEditing(true) } }
         isHidden = !isCovered
         if isCovered, status.isActive, !status.isCaptured, lock.isLocked {
-            Task { await lock.authenticateIfNeeded() }
+            Task { [weak self] in
+                // !!!: Workaround. iOS gives Orbit the keyboard about 0.3 seconds after it becomes active. If the system passcode
+                // screen is already open by then, it stays visible but receives no typing.
+                try? await Task.sleep(for: .milliseconds(600))
+                guard let self, status.isActive else { return }
+                await lock.authenticateIfNeeded()
+            }
         }
     }
 }
@@ -115,10 +124,10 @@ private struct CoverView: View {
                 switch lock.state {
                 case .locked, .unlocked:
                     message("lock", "Orbit is locked", "Use Face ID, Touch ID or your device passcode to continue.")
-                    button("Unlock") { Task { await lock.authenticate() } }
+                    button("Unlock", action: unlock)
                 case .failed:
                     message("lock", "Unlock failed", "Try again with biometrics or your device passcode.")
-                    button("Try again") { Task { await lock.authenticate() } }
+                    button("Try again", action: unlock)
                 case .passcodeMissing:
                     message("lock", "Set a passcode", "Set a device passcode in Settings before opening Orbit.")
                     button("Open Settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
@@ -129,6 +138,15 @@ private struct CoverView: View {
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.mist).ignoresSafeArea())
+    }
+
+    private func unlock() {
+        Task {
+            // !!!: Workaround. The tap gives this window the keyboard. If that happens after the system passcode screen opens, the
+            // screen receives no typing.
+            try? await Task.sleep(for: .milliseconds(200))
+            await lock.authenticate()
+        }
     }
 
     @ViewBuilder
