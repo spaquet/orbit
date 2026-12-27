@@ -9,7 +9,6 @@ struct GroupChatView: View {
     @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
-        @Bindable var router = router
         if let group = account.state.groups[id], group.isActive {
             ChatView(
                 thread: group.thread, isPublic: !group.summary.isPrivate, group: id, canSend: model.isVisible,
@@ -43,17 +42,34 @@ struct GroupChatView: View {
                     Button("Group access", systemImage: "info.circle") { router.showsGroupAccess.toggle() }
                 }
             }
-            // Without room beside the chat, the inspector is a sheet above it.
+            // !!!: Workaround. Use a sheet when there is no room beside the chat, and leave the inspector empty. SwiftUI adds the
+            // toolbar of an inspector's content to the chat, where its buttons did nothing and replaced the group's name.
+            .sheet(isPresented: showsAccess(asSheet: true)) { access(isSheet: true) }
             .coversChat(width == .compact && router.showsGroupAccess)
-            .inspector(isPresented: $router.showsGroupAccess) {
-                NavigationStack { GroupAccessView(id: id) }
-                    .environment(account)
-                    .environment(router)
-                    .environment(model)
-                    .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
+            .inspector(isPresented: showsAccess(asSheet: false)) {
+                if width != .compact {
+                    access(isSheet: false).inspectorColumnWidth(min: 300, ideal: 340, max: 420)
+                }
             }
         } else {
             lostAccess
+        }
+    }
+
+    private func access(isSheet: Bool) -> some View {
+        NavigationStack { GroupAccessView(id: id, isSheet: isSheet) }
+            .environment(account)
+            .environment(router)
+            .environment(model)
+    }
+
+    /// Shows Group access in one form at a time. Folding or resizing moves it to the other form without closing it.
+    private func showsAccess(asSheet: Bool) -> Binding<Bool> {
+        Binding {
+            router.showsGroupAccess && (width == .compact) == asSheet
+        } set: { isShown in
+            // The form that no longer fits also reports that it closed. Ignore it, so Group access stays open.
+            if (width == .compact) == asSheet { router.showsGroupAccess = isShown }
         }
     }
 

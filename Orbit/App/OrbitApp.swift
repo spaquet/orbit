@@ -16,8 +16,9 @@ struct OrbitApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // !!!: Don't add a tint here. The asset catalog already sets the accent color. An explicit tint would also color
+                // every navigation bar button, which iOS shows in the label color.
                 .environment(model)
-                .tint(.accentColor)
         }
         .onChange(of: phase) { _, phase in
             switch phase {

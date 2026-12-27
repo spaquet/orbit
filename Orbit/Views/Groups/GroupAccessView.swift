@@ -3,10 +3,11 @@ import SwiftUI
 /// Group details for everyone, with settings for admins.
 struct GroupAccessView: View {
     let id: GroupID
+    /// Whether this is a sheet above the chat, instead of a pane beside it.
+    let isSheet: Bool
     @Environment(OrbitModel.self) private var model
     @Environment(Account.self) private var account
     @Environment(Router.self) private var router
-    @Environment(\.horizontalSizeClass) private var width
     @State private var isEditing = false
     @State private var isInviting = false
 
@@ -14,7 +15,11 @@ struct GroupAccessView: View {
         if let group = account.state.groups[id], group.isActive {
             let isAdmin = account.isAdmin(group)
             Form {
-                Section { GroupHeader(summary: group.summary, role: isAdmin ? "You’re an admin" : "Member") }
+                Section {
+                    GroupHeader(summary: group.summary, role: isAdmin ? "You’re an admin" : "Member")
+                    // A pane shares the chat's navigation bar, so its actions stay out of the toolbar.
+                    if isAdmin, !isSheet { Button("Edit group", systemImage: "pencil") { isEditing = true } }
+                }
                 Section {
                     if group.summary.isPrivate {
                         NavigationLink { MembersView(id: id) } label: { Label("Members", systemImage: "person.2") }
@@ -47,10 +52,10 @@ struct GroupAccessView: View {
             .navigationTitle("Group access")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if width == .compact {
+                if isSheet {
                     ToolbarItem(placement: .cancellationAction) { Button(role: .close) { router.showsGroupAccess = false } }
+                    if isAdmin { ToolbarItem(placement: .primaryAction) { Button("Edit") { isEditing = true } } }
                 }
-                if isAdmin { ToolbarItem(placement: .primaryAction) { Button("Edit") { isEditing = true } } }
             }
             .sheet(isPresented: $isEditing) { GroupEditor(group: group) }
             .sheet(isPresented: $isInviting) { InviteView(id: id) }

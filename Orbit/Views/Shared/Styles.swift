@@ -13,6 +13,7 @@ extension View {
     /// An action of lower priority beside or below the main one.
     func secondaryAction() -> some View {
         buttonStyle(.glass)
+            .tint(.accentColor)
             .controlSize(.large)
             .buttonSizing(.flexible)
             .fontWeight(.semibold)
