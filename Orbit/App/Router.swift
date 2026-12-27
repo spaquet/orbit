@@ -49,7 +49,14 @@ final class Router {
     /// - Important: Each selection and its column update each other in `didSet`. Keep the comparisons in both directions,
     ///   because they are what ends the cycle.
     var peopleColumn = NavigationSplitViewColumn.sidebar { didSet { if peopleColumn == .sidebar, person != nil { person = nil } } }
-    var chatColumn = NavigationSplitViewColumn.sidebar { didSet { if chatColumn == .sidebar, chat != nil { chat = nil } } }
+    var chatColumn = NavigationSplitViewColumn.sidebar {
+        didSet {
+            guard chatColumn == .sidebar, chat != nil else { return }
+            // !!!: Workaround. SwiftUI also reports the list when Back only closes a page above the conversation, before it
+            // updates `chatPath`. Clearing the selection then would skip the conversation and return to the list.
+            if chatPath.isEmpty { chat = nil } else { chatColumn = .detail }
+        }
+    }
     var activityColumn = NavigationSplitViewColumn.sidebar { didSet { if activityColumn == .sidebar, activity != nil { activity = nil } } }
     var settingColumn = NavigationSplitViewColumn.sidebar { didSet { if settingColumn == .sidebar, setting != nil { setting = nil } } }
 

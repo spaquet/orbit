@@ -18,6 +18,22 @@ struct RouterTests {
         #expect(router.peopleColumn == .sidebar)
     }
 
+    @Test func goingBackFromAPageStaysInTheChat() {
+        let router = Router()
+        let id = GroupID.random()
+        router.open(.group(id))
+        router.chatPath = [.groupAccess(id), .members(id)]
+        // SwiftUI reports the list first and closes the page afterwards.
+        router.chatColumn = .sidebar
+        router.chatPath.removeLast()
+        #expect(router.chat == .group(id) && router.chatColumn == .detail && router.chatPath == [.groupAccess(id)])
+        router.chatColumn = .sidebar
+        router.chatPath.removeLast()
+        #expect(router.chat == .group(id) && router.chatColumn == .detail)
+        router.chatColumn = .sidebar
+        #expect(router.chat == nil && router.chatColumn == .sidebar)
+    }
+
     @Test func openingAnotherChatLeavesItsDetails() {
         let router = Router()
         let id = ProfileID.random()
