@@ -39,13 +39,25 @@ struct ActivityView: View {
                 }
             }
         } detail: {
-            NavigationStack {
-                if let id = router.activity {
-                    ProfileDetailView(id: id).id(id)
-                } else {
-                    ContentUnavailableView("No selection", systemImage: "bell", description: Text("Select an interaction."))
-                }
+            NavigationStack(path: $router.activityPath) {
+                detail.navigationDestination(for: Router.ChatPage.self) { ChatPageView(page: $0) }
             }
+        }
+        .onChange(of: hasLostGroup) { _, isLost in if isLost { router.activity = nil } }
+    }
+
+    /// Whether the selected group can no longer be read, so its pages must close.
+    private var hasLostGroup: Bool {
+        guard case .group(let id) = router.activity else { return false }
+        return account.state.groups[id]?.isActive != true
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch router.activity {
+        case .person(let id): ProfileDetailView(id: id).id(id)
+        case .group(let id): GroupAccessView(id: id, isBesideChat: false).id(id)
+        case nil: ContentUnavailableView("No selection", systemImage: "bell", description: Text("Select an interaction."))
         }
     }
 
@@ -79,24 +91,24 @@ struct ActivityView: View {
     }
 
     private func emojiRow(_ event: EmojiEvent) -> some View {
-        NavigationLink(value: event.card.id) {
+        NavigationLink(value: Router.ActivityItem.person(event.card.id)) {
             InteractionRow(
                 id: event.card.id, title: String(localized: "\(event.card.name) sent you \(event.emoji)"),
                 detail: account.person(event.card.id)?.isConnected == true ? "Profile interaction" : "Not connected",
                 date: event.date)
         }
-        .selectableRow(router.activity == event.card.id)
+        .selectableRow(router.activity == .person(event.card.id))
     }
 
     @ViewBuilder
     private func requestRows(_ request: IncomingRequest) -> some View {
         let isReachable = account.live[request.card.id] != nil
-        NavigationLink(value: request.card.id) {
+        NavigationLink(value: Router.ActivityItem.person(request.card.id)) {
             InteractionRow(
                 id: request.card.id, title: request.card.name,
                 detail: request.kind == .connect ? "Wants to connect" : "Wants to save both profiles")
         }
-        .selectableRow(router.activity == request.card.id)
+        .selectableRow(router.activity == .person(request.card.id))
         .listRowSeparator(.hidden)
         VStack(alignment: .leading, spacing: 14) {
             Group {
@@ -147,18 +159,9 @@ private struct GroupAccessLink: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        Button { router.openGroupAccess(group.id) } label: {
-            HStack {
-                GroupRow(summary: group.summary)
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens group access")
+        NavigationLink(value: Router.ActivityItem.group(group.id)) { GroupRow(summary: group.summary) }
+            .selectableRow(router.activity == .group(group.id))
+            .accessibilityHint("Opens group access")
     }
 }
 

@@ -67,6 +67,7 @@ struct ChatsView: View {
             NavigationStack(path: $router.chatPath) {
                 detail.navigationDestination(for: Router.ChatPage.self) { ChatPageView(page: $0) }
             }
+            .id(router.chatStack)
             // !!!: Workaround. Keep the inspector outside the conversation's navigation stack, and empty without room for it.
             // Attached to the conversation, SwiftUI put its toolbar in the conversation's bar, where it replaced the group's name.
             .inspector(isPresented: Binding { router.showsGroupAccess && router.hasRoomBesideChat } set: { router.showsGroupAccess = $0 }) {
@@ -120,8 +121,8 @@ struct ChatsView: View {
     }
 }
 
-/// A page opened from a conversation.
-private struct ChatPageView: View {
+/// A page opened from a conversation or from Group access.
+struct ChatPageView: View {
     let page: Router.ChatPage
     @Environment(Account.self) private var account
 

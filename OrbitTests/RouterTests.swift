@@ -63,11 +63,27 @@ struct RouterTests {
         #expect(router.chatPath.isEmpty && router.showsGroupAccess && router.accessPath == [.members(id)])
         router.hasRoomBesideChat = false
         #expect(router.chatPath == [.groupAccess(id), .members(id)] && !router.showsGroupAccess)
+        let stack = router.chatStack
         router.closeGroupAccess()
-        #expect(router.chatPath.isEmpty && router.chat == .group(id))
+        // Without a new stack, SwiftUI keeps showing the closed page.
+        #expect(router.chatPath.isEmpty && router.chat == .group(id) && router.chatStack != stack)
+    }
+
+    @Test func aGroupOpenedFromActivityReturnsThere() {
+        let router = Router()
+        let id = GroupID.random()
         router.tab = .activity
-        router.openGroupAccess(id)
-        #expect(router.tab == .chats && router.chat == .group(id) && router.chatPath == [.groupAccess(id)])
+        router.activity = .group(id)
+        router.activityPath = [.members(id)]
+        router.activityColumn = .sidebar
+        router.activityPath.removeLast()
+        #expect(router.activity == .group(id) && router.activityColumn == .detail)
+        router.activityColumn = .sidebar
+        #expect(router.activity == nil && router.tab == .activity && router.chat == nil)
+        // Leaving the group from there closes it too.
+        router.activity = .group(id)
+        router.closeGroup(id)
+        #expect(router.activity == nil && router.activityColumn == .sidebar)
     }
 
     @Test func sheetsCoverTheConversation() {

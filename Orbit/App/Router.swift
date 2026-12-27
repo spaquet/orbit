@@ -14,9 +14,14 @@ final class Router {
         case person(ProfileID), group(GroupID)
     }
 
-    /// A page opened from a conversation.
+    /// A page opened from a conversation or from Group access.
     enum ChatPage: Hashable {
         case profile(ProfileID), groupAccess(GroupID), members(GroupID), bannedPeople(GroupID), messagePrivacy(GroupID)
+    }
+
+    /// What an item in Activity leads to.
+    enum ActivityItem: Hashable {
+        case person(ProfileID), group(GroupID)
     }
 
     /// A settings page beside the list of profiles.
@@ -36,12 +41,17 @@ final class Router {
     var person: ProfileID? { didSet { Self.follow(person != nil, &peopleColumn) } }
     var chat: Chat? {
         didSet {
-            chatPath = []
+            closeChatPages()
             if chat != oldValue { closeGroupAccess() }
             Self.follow(chat != nil, &chatColumn)
         }
     }
-    var activity: ProfileID? { didSet { Self.follow(activity != nil, &activityColumn) } }
+    var activity: ActivityItem? {
+        didSet {
+            activityPath = []
+            Self.follow(activity != nil, &activityColumn)
+        }
+    }
     var setting: Setting? { didSet { Self.follow(setting != nil, &settingColumn) } }
 
     /// The column shown when only one fits. Going back also clears the selection.
@@ -57,11 +67,21 @@ final class Router {
             if chatPath.isEmpty { chat = nil } else { chatColumn = .detail }
         }
     }
-    var activityColumn = NavigationSplitViewColumn.sidebar { didSet { if activityColumn == .sidebar, activity != nil { activity = nil } } }
+    var activityColumn = NavigationSplitViewColumn.sidebar {
+        didSet {
+            guard activityColumn == .sidebar, activity != nil else { return }
+            // !!!: Workaround. See `chatColumn`.
+            if activityPath.isEmpty { activity = nil } else { activityColumn = .detail }
+        }
+    }
     var settingColumn = NavigationSplitViewColumn.sidebar { didSet { if settingColumn == .sidebar, setting != nil { setting = nil } } }
 
+    /// Pages opened from a group in Activity, above its Group access.
+    var activityPath: [ChatPage] = []
     /// Pages opened from a conversation, above it.
     var chatPath: [ChatPage] = []
+    /// Identifies the navigation stack of the conversation. See ``closeChatPages()``.
+    private(set) var chatStack = 0
     /// Whether Group access is open beside the conversation. Without room there, it is a page in ``chatPath``.
     var showsGroupAccess = false
     /// Pages opened inside Group access while it is beside the conversation.
@@ -110,25 +130,29 @@ final class Router {
         showsGroupAccess.toggle()
     }
 
-    /// Shows a group's conversation with its Group access open, such as from Activity.
-    func openGroupAccess(_ id: GroupID) {
-        open(.group(id))
-        closeGroupAccess()
-        toggleGroupAccess(id)
-    }
-
     /// Returns to the conversation from Group access and the pages it opened.
     func closeGroupAccess() {
         showsGroupAccess = false
         accessPath = []
-        if case .groupAccess = chatPath.first { chatPath = [] }
+        if case .groupAccess = chatPath.first { closeChatPages() }
+    }
+
+    /// Closes the pages above the conversation.
+    ///
+    /// - Important: Workaround. Always close them through this method. On a narrow screen, SwiftUI keeps showing a page after code
+    ///   empties the path, so the stack is replaced. Otherwise Orbit would treat the hidden conversation as visible, and mark its
+    ///   messages as read.
+    private func closeChatPages() {
+        guard !chatPath.isEmpty else { return }
+        chatPath = []
+        chatStack += 1
     }
 
     /// Leaves every view of a profile that was removed or blocked.
     func close(_ id: ProfileID) {
         if person == id { person = nil }
-        if activity == id { activity = nil }
-        chatPath = []
+        if activity == .person(id) { activity = nil }
+        closeChatPages()
         if chat == .person(id) { chat = nil }
     }
 
@@ -136,6 +160,7 @@ final class Router {
     func closeGroup(_ id: GroupID) {
         closeGroupAccess()
         if chat == .group(id) { chat = nil }
+        if activity == .group(id) { activity = nil }
     }
 
     /// Forgets the previous profile's selections. The current tab stays.

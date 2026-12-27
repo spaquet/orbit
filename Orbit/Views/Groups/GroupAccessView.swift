@@ -3,7 +3,7 @@ import SwiftUI
 /// Group details for everyone, with settings for admins.
 struct GroupAccessView: View {
     let id: GroupID
-    /// Whether this is a pane beside the chat, instead of a page opened from it.
+    /// Whether this is a pane beside the chat, instead of a page of its own.
     let isBesideChat: Bool
     @Environment(Account.self) private var account
     @Environment(Router.self) private var router
@@ -53,7 +53,7 @@ struct GroupAccessView: View {
                 }
                 if isAdmin, !isBesideChat {
                     Section {
-                        Button("Open group chat") { router.closeGroupAccess() }
+                        Button("Open group chat") { router.open(.group(id)) }
                             .primaryAction()
                             .bareRow()
                     }
