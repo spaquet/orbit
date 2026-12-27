@@ -93,6 +93,8 @@ struct ChatView<Extra: View, Replacement: View>: View {
         // Both anchors are needed. The first opens at the latest message, this one keeps a short chat at the top.
         .defaultScrollAnchor(.top, for: .alignment)
         .scrollPosition($position)
+        // A line separates the header from the messages.
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .scrollDismissesKeyboard(.interactively)
         .environment(\.openURL, OpenURLAction { url in
             link = url

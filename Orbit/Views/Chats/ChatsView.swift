@@ -2,8 +2,10 @@ import SwiftUI
 
 /// Direct and group conversations, with the selected one beside the list when there is room.
 struct ChatsView: View {
+    @Environment(OrbitModel.self) private var model
     @Environment(Account.self) private var account
     @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         @Bindable var router = router
@@ -53,9 +55,31 @@ struct ChatsView: View {
             }
         } detail: {
             NavigationStack(path: $router.chatPath) {
-                detail.navigationDestination(for: ProfileID.self) { ProfileDetailView(id: $0) }
+                detail.navigationDestination(for: Router.ChatPage.self) { ChatPageView(page: $0) }
+            }
+            // !!!: Workaround. Keep the inspector outside the conversation's navigation stack, and empty without room for it.
+            // Attached to the conversation, SwiftUI put its toolbar in the conversation's bar, where it replaced the group's name.
+            .inspector(isPresented: Binding { router.showsGroupAccess && router.hasRoomBesideChat } set: { router.showsGroupAccess = $0 }) {
+                if router.hasRoomBesideChat, case .group(let id) = router.chat {
+                    NavigationStack(path: $router.accessPath) {
+                        GroupAccessView(id: id, isBesideChat: true)
+                            .navigationDestination(for: Router.ChatPage.self) { ChatPageView(page: $0) }
+                    }
+                    .environment(model)
+                    .environment(account)
+                    .environment(router)
+                    .inspectorColumnWidth(min: 300, ideal: 386, max: 420)
+                }
             }
         }
+        .onChange(of: width, initial: true) { _, width in router.hasRoomBesideChat = width == .regular }
+        .onChange(of: hasLostGroup) { _, isLost in if isLost { router.closeGroupAccess() } }
+    }
+
+    /// Whether the selected group can no longer be read, so its pages must close.
+    private var hasLostGroup: Bool {
+        guard case .group(let id) = router.chat else { return false }
+        return account.state.groups[id]?.isActive != true
     }
 
     @ViewBuilder
@@ -83,6 +107,22 @@ struct ChatsView: View {
             if account.state.unread.contains(person.thread) { UnreadMark() }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A page opened from a conversation.
+private struct ChatPageView: View {
+    let page: Router.ChatPage
+    @Environment(Account.self) private var account
+
+    var body: some View {
+        switch page {
+        case .profile(let id): ProfileDetailView(id: id)
+        case .groupAccess(let id): GroupAccessView(id: id, isBesideChat: false)
+        case .members(let id): MembersView(id: id)
+        case .bannedPeople(let id): BannedPeopleView(id: id)
+        case .messagePrivacy(let id): MessagePrivacyView(group: account.state.groups[id]?.summary)
+        }
     }
 }
 

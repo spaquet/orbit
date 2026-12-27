@@ -3,9 +3,8 @@ import SwiftUI
 /// Group details for everyone, with settings for admins.
 struct GroupAccessView: View {
     let id: GroupID
-    /// Whether this is a sheet above the chat, instead of a pane beside it.
-    let isSheet: Bool
-    @Environment(OrbitModel.self) private var model
+    /// Whether this is a pane beside the chat, instead of a page opened from it.
+    let isBesideChat: Bool
     @Environment(Account.self) private var account
     @Environment(Router.self) private var router
     @State private var isEditing = false
@@ -17,48 +16,60 @@ struct GroupAccessView: View {
             Form {
                 Section {
                     GroupHeader(summary: group.summary, role: isAdmin ? "You’re an admin" : "Member")
-                    // A pane shares the chat's navigation bar, so its actions stay out of the toolbar.
-                    if isAdmin, !isSheet { Button("Edit group", systemImage: "pencil") { isEditing = true } }
+                    // A pane may share the chat's navigation bar, so its actions stay out of the toolbar.
+                    if isAdmin, isBesideChat { Button("Edit group") { isEditing = true } }
                 }
                 Section {
                     if group.summary.isPrivate {
-                        NavigationLink { MembersView(id: id) } label: { Label("Members", systemImage: "person.2") }
+                        NavigationLink(value: Router.ChatPage.members(id)) { Label("Members", systemImage: "person.2") }
                     }
                     if isAdmin {
-                        NavigationLink { BannedPeopleView(id: id) } label: { Label("Banned people", systemImage: "hand.raised") }
+                        NavigationLink(value: Router.ChatPage.bannedPeople(id)) { Label("Banned people", systemImage: "lock") }
                     }
-                    NavigationLink { MessagePrivacyView(group: group.summary) } label: { Label("Message privacy", systemImage: "lock") }
-                }
-                if isAdmin, group.summary.isPrivate {
-                    Section {
-                        Button("Invite in person", systemImage: "qrcode") { isInviting = true }
-                        Toggle("Allow requests", isOn: Binding { group.state.allowsRequests } set: { account.change(id, .allowRequests($0)) })
-                    } footer: {
-                        Text(model.isVisible
-                            ? "While requests are on, anyone nearby can see the image and name. Only admins can grant access."
-                            : "Share your profile to invite people. While requests are on, anyone nearby can see the image and name.")
-                    }
-                    ForEach(group.applicants) { applicant in
-                        Section("Request") { ApplicantRows(applicant: applicant, group: id) }
-                    }
-                }
-                Section {
-                    LeaveGroupButton(id: id)
+                    NavigationLink(value: Router.ChatPage.messagePrivacy(id)) { Label("Message privacy", systemImage: "lock") }
                 } footer: {
                     if !group.summary.isPrivate { Text("Anyone nearby can read messages and see who posts.") }
+                }
+                if !group.summary.isPrivate {
+                    // Members of a private group leave from the member list.
+                    Section { LeaveGroupButton(id: id) }
+                } else if isAdmin {
+                    Section {
+                        Button { isInviting = true } label: {
+                            Label { Text("Invite in person").foregroundStyle(Color.primary) } icon: { Image(systemName: "qrcode") }
+                        }
+                        Toggle("Allow requests", isOn: Binding { group.state.allowsRequests } set: { account.change(id, .allowRequests($0)) })
+                    } footer: {
+                        Text("While requests are on, anyone nearby can see the image and name. Only admins can grant access.")
+                    }
+                    if !group.applicants.isEmpty {
+                        Section("Requests") {
+                            GroupRow(summary: group.summary)
+                            ForEach(group.applicants) { ApplicantRows(applicant: $0, group: id) }
+                        }
+                    }
+                }
+                if isAdmin, !isBesideChat {
+                    Section {
+                        Button("Open group chat") { router.closeGroupAccess() }
+                            .primaryAction()
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
                 }
             }
             .orbitForm()
             .navigationTitle("Group access")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if isSheet {
-                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { router.showsGroupAccess = false } }
-                    if isAdmin { ToolbarItem(placement: .primaryAction) { Button("Edit") { isEditing = true } } }
+                if isAdmin, !isBesideChat {
+                    ToolbarItem(placement: .primaryAction) { Button("Edit") { isEditing = true }.tint(.accentColor) }
+                        .sharedBackgroundVisibility(.hidden)
                 }
             }
             .sheet(isPresented: $isEditing) { GroupEditor(group: group) }
             .sheet(isPresented: $isInviting) { InviteView(id: id) }
+            .coversChat(isEditing || isInviting)
         }
     }
 }
@@ -76,7 +87,7 @@ struct ApplicantRows: View {
 }
 
 /// Visible to members of a private group only.
-private struct MembersView: View {
+struct MembersView: View {
     let id: GroupID
     @Environment(Account.self) private var account
 
@@ -120,7 +131,8 @@ private struct MembersView: View {
     }
 }
 
-private struct BannedPeopleView: View {
+/// Lets admins lift a ban.
+struct BannedPeopleView: View {
     let id: GroupID
     @Environment(Account.self) private var account
 

@@ -32,6 +32,9 @@ struct GroupHeader: View {
     var body: some View {
         VStack(spacing: 8) {
             Avatar(photo: account.image(summary.image), size: 78, fallback: .group)
+                .padding(5)
+                .background(Color(.edge), in: .circle)
+                .shadow(color: .black.opacity(0.12), radius: 11, y: 7)
             Text(summary.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             HStack(spacing: 4) {
                 Text(summary.accessTitle)

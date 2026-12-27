@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// A group conversation, with Group access beside it when there is room.
+/// A group conversation. Its header and info button open Group access.
 struct GroupChatView: View {
     let id: GroupID
     @Environment(OrbitModel.self) private var model
     @Environment(Account.self) private var account
     @Environment(Router.self) private var router
-    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         if let group = account.state.groups[id], group.isActive {
@@ -21,55 +20,30 @@ struct GroupChatView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Button { router.showsGroupAccess.toggle() } label: {
+                    Button { router.toggleGroupAccess(id) } label: {
                         HStack(spacing: 9) {
-                            Avatar(photo: account.image(group.summary.image), size: 34, fallback: .group)
+                            Avatar(photo: account.image(group.summary.image), size: 39, fallback: .group)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(group.summary.name).font(.headline).lineLimit(1)
                                 HStack(spacing: 4) {
                                     Text(group.summary.accessTitle)
                                     if !model.isVisible { Text("· Offline") }
                                 }
-                                .font(.caption)
-                                .foregroundStyle(Color(.slate))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(model.isVisible ? Color(.liveTeal) : Color(.slate))
                             }
                         }
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens group access")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Group access", systemImage: "info.circle") { router.showsGroupAccess.toggle() }
-                }
-            }
-            // !!!: Workaround. Use a sheet when there is no room beside the chat, and leave the inspector empty. SwiftUI adds the
-            // toolbar of an inspector's content to the chat, where its buttons did nothing and replaced the group's name.
-            .sheet(isPresented: showsAccess(asSheet: true)) { access(isSheet: true) }
-            .coversChat(width == .compact && router.showsGroupAccess)
-            .inspector(isPresented: showsAccess(asSheet: false)) {
-                if width != .compact {
-                    access(isSheet: false).inspectorColumnWidth(min: 300, ideal: 340, max: 420)
+                    Button("Group access", systemImage: "info.circle") { router.toggleGroupAccess(id) }
                 }
             }
         } else {
             lostAccess
-        }
-    }
-
-    private func access(isSheet: Bool) -> some View {
-        NavigationStack { GroupAccessView(id: id, isSheet: isSheet) }
-            .environment(account)
-            .environment(router)
-            .environment(model)
-    }
-
-    /// Shows Group access in one form at a time. Folding or resizing moves it to the other form without closing it.
-    private func showsAccess(asSheet: Bool) -> Binding<Bool> {
-        Binding {
-            router.showsGroupAccess && (width == .compact) == asSheet
-        } set: { isShown in
-            // The form that no longer fits also reports that it closed. Ignore it, so Group access stays open.
-            if (width == .compact) == asSheet { router.showsGroupAccess = isShown }
         }
     }
 

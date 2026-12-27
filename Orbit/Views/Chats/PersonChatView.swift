@@ -25,18 +25,19 @@ struct PersonChatView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Button { router.chatPath = [id] } label: {
+                    Button { router.chatPath = [.profile(id)] } label: {
                         HStack(spacing: 9) {
-                            Avatar(photo: account.photo(of: id), size: 34, isLive: account.live[id]?.hops == 1)
+                            Avatar(photo: account.photo(of: id), size: 39, isLive: account.live[id]?.hops == 1)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(person.card.name).font(.headline).lineLimit(1)
-                                ReachLabel(id: id).font(.caption)
+                                ReachLabel(id: id).font(.caption.weight(.medium))
                             }
                         }
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens the profile")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .primaryAction) {
                     Button("Message privacy", systemImage: "info.circle") { showsPrivacy = true }
                 }

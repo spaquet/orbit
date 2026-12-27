@@ -14,6 +14,11 @@ final class Router {
         case person(ProfileID), group(GroupID)
     }
 
+    /// A page opened from a conversation.
+    enum ChatPage: Hashable {
+        case profile(ProfileID), groupAccess(GroupID), members(GroupID), bannedPeople(GroupID), messagePrivacy(GroupID)
+    }
+
     /// A settings page beside the list of profiles.
     enum Setting: Hashable {
         case notifications, privacy, mesh, blocked
@@ -32,7 +37,7 @@ final class Router {
     var chat: Chat? {
         didSet {
             chatPath = []
-            if chat != oldValue { showsGroupAccess = false }
+            if chat != oldValue { closeGroupAccess() }
             Self.follow(chat != nil, &chatColumn)
         }
     }
@@ -48,9 +53,27 @@ final class Router {
     var activityColumn = NavigationSplitViewColumn.sidebar { didSet { if activityColumn == .sidebar, activity != nil { activity = nil } } }
     var settingColumn = NavigationSplitViewColumn.sidebar { didSet { if settingColumn == .sidebar, setting != nil { setting = nil } } }
 
-    /// Profiles opened from a conversation.
-    var chatPath: [ProfileID] = []
+    /// Pages opened from a conversation, above it.
+    var chatPath: [ChatPage] = []
+    /// Whether Group access is open beside the conversation. Without room there, it is a page in ``chatPath``.
     var showsGroupAccess = false
+    /// Pages opened inside Group access while it is beside the conversation.
+    var accessPath: [ChatPage] = []
+    /// Whether Group access fits beside the conversation. Folding or resizing moves its open pages to the other place.
+    var hasRoomBesideChat = false {
+        didSet {
+            guard hasRoomBesideChat != oldValue else { return }
+            if hasRoomBesideChat, case .groupAccess = chatPath.first {
+                accessPath = Array(chatPath.dropFirst())
+                chatPath = []
+                showsGroupAccess = true
+            } else if !hasRoomBesideChat, showsGroupAccess, case .group(let id) = chat {
+                chatPath = [.groupAccess(id)] + accessPath
+                showsGroupAccess = false
+                accessPath = []
+            }
+        }
+    }
     /// Unsent text, kept in memory only.
     var drafts: [UUID: String] = [:]
     /// Lifetime chosen for the next message, when it differs from the profile's default.
@@ -73,6 +96,20 @@ final class Router {
         tab = .chats
     }
 
+    /// Opens Group access of the selected group, or closes it when it is already beside the conversation.
+    func toggleGroupAccess(_ id: GroupID) {
+        guard hasRoomBesideChat else { return chatPath = [.groupAccess(id)] }
+        accessPath = []
+        showsGroupAccess.toggle()
+    }
+
+    /// Returns to the conversation from Group access and the pages it opened.
+    func closeGroupAccess() {
+        showsGroupAccess = false
+        accessPath = []
+        if case .groupAccess = chatPath.first { chatPath = [] }
+    }
+
     /// Leaves every view of a profile that was removed or blocked.
     func close(_ id: ProfileID) {
         if person == id { person = nil }
@@ -83,7 +120,7 @@ final class Router {
 
     /// Leaves the view of a group that was left or deleted.
     func closeGroup(_ id: GroupID) {
-        showsGroupAccess = false
+        closeGroupAccess()
         if chat == .group(id) { chat = nil }
     }
 

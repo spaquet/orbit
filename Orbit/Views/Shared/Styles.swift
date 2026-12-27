@@ -57,6 +57,13 @@ extension View {
     }
 }
 
+/// The system switch in Orbit's blue. Switches don't follow the accent color of the asset catalog.
+struct OrbitToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).toggleStyle(.switch).tint(Color(.cobalt))
+    }
+}
+
 private struct ChatCover: ViewModifier {
     let isCovered: Bool
     @Environment(Router.self) private var router

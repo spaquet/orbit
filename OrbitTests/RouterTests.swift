@@ -23,15 +23,32 @@ struct RouterTests {
         let id = ProfileID.random()
         router.open(.person(id))
         #expect(router.tab == .chats && router.chatColumn == .detail)
-        router.chatPath = [id]
+        router.chatPath = [.profile(id)]
         router.open(.group(.random()))
         #expect(router.chatPath.isEmpty)
-        router.showsGroupAccess = true
+        router.hasRoomBesideChat = true
+        router.toggleGroupAccess(.random())
+        #expect(router.showsGroupAccess)
         router.chatColumn = .sidebar
         #expect(router.chat == nil && !router.showsGroupAccess)
         router.open(.person(id))
         router.close(id)
         #expect(router.chat == nil && router.chatColumn == .sidebar)
+    }
+
+    @Test func groupAccessKeepsItsPagesWhenFolding() {
+        let router = Router()
+        let id = GroupID.random()
+        router.open(.group(id))
+        router.toggleGroupAccess(id)
+        router.chatPath.append(.members(id))
+        #expect(router.chatPath == [.groupAccess(id), .members(id)] && !router.showsGroupAccess)
+        router.hasRoomBesideChat = true
+        #expect(router.chatPath.isEmpty && router.showsGroupAccess && router.accessPath == [.members(id)])
+        router.hasRoomBesideChat = false
+        #expect(router.chatPath == [.groupAccess(id), .members(id)] && !router.showsGroupAccess)
+        router.closeGroupAccess()
+        #expect(router.chatPath.isEmpty && router.chat == .group(id))
     }
 
     @Test func sheetsCoverTheConversation() {
