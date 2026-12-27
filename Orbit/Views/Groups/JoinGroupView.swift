@@ -43,20 +43,22 @@ struct JoinGroupView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            Form {
+            CardForm {
                 if !model.isVisible {
                     Section { Text("Turn on sharing and Bluetooth to find and join groups.").foregroundStyle(Color(.slate)) }
                 } else {
-                    Section("Nearby") {
+                    Section {
                         let groups = account.joinableGroups
                         if groups.isEmpty { Text("Groups will appear when their members are nearby.").foregroundStyle(Color(.slate)) }
                         ForEach(groups) { group in
                             NavigationLink(value: Step.review(group)) { GroupRow(summary: group.summary, showsAbout: true) }
                                 .onAppear { account.loadNearbyImage(group) }
                         }
+                    } header: {
+                        SectionHeading("Nearby")
                     }
                     Section {
-                        Button("Scan invitation", systemImage: "qrcode.viewfinder", action: scan)
+                        Button("Scan invitation", systemImage: "qrcode.viewfinder", action: scan).softAction().bareRow()
                     } footer: {
                         Text("An admin can show an invitation to someone next to them.")
                     }
@@ -123,7 +125,7 @@ private struct ReviewGroupView: View {
     @State private var isWorking = false
 
     var body: some View {
-        Form {
+        CardForm {
             Section { GroupHeader(summary: summary) }
             Section {
                 Button(action: join) {
@@ -134,10 +136,9 @@ private struct ReviewGroupView: View {
                 }
                 .primaryAction()
                 .disabled(isWorking)
-                .listRowBackground(Color.clear)
-                .listRowInsets(.init())
+                .bareRow()
             } header: {
-                Text("Continue as \(account.profile.card.name)").textCase(nil)
+                Text("Continue as \(account.profile.card.name)").headerNote().frame(maxWidth: .infinity)
             } footer: {
                 Text(summary.isPrivate
                     ? (joins ? "Only members can read messages. They can see your name in the member list."

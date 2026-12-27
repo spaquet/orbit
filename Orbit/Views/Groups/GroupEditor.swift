@@ -14,32 +14,27 @@ struct GroupEditor: View {
     /// The creator chooses. There is no default.
     @State private var isPrivate: Bool?
     @State private var allowsRequests = false
-    @State private var choosesPhoto = false
     @State private var hasFailed = false
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
+                Section { PhotoField(photo: $photo, fallback: .group) }
                 Section {
-                    HStack(spacing: 18) {
-                        Avatar(photo: photo, size: 72, fallback: .group)
-                        Button("Choose photo", systemImage: "photo") { choosesPhoto = true }
-                            .buttonStyle(.borderless)
-                            .fontWeight(.medium)
-                    }
-                    .photoChooser(isPresented: $choosesPhoto) { photo = $0 }
-                }
-                Section("Group name") {
                     TextField("Name your group", text: $name)
                         .onChange(of: name) { _, text in
                             let limited = TextRules.name(text)
                             if limited != text { name = limited }
                         }
+                } header: {
+                    FieldLabel("Group name")
                 }
                 if group == nil {
-                    Section("Who can join?") {
+                    Section {
                         choice(false, "Public", "Anyone on the mesh", "lock.open")
                         choice(true, "Private", "Admin approval or QR invitation", "lock")
+                    } header: {
+                        SectionHeading("Who can join?")
                     }
                 }
                 if isPrivate == false {
@@ -52,9 +47,9 @@ struct GroupEditor: View {
                             }
                     } header: {
                         HStack {
-                            Text("Description (optional)")
+                            FieldLabel("Description (optional)")
                             Spacer()
-                            Text("\(about.utf8.count) / \(TextRules.groupDescription) bytes").monospacedDigit()
+                            Text("\(about.utf8.count) / \(TextRules.groupDescription) bytes").monospacedDigit().headerNote()
                         }
                     } footer: {
                         Text("Anyone nearby can see the image, name and description.")
@@ -66,6 +61,12 @@ struct GroupEditor: View {
                         Text("While requests are on, anyone nearby can see the image and name. Only admins can grant access.")
                     }
                 }
+                Section {
+                    Button(group == nil ? "Create group" : "Save", action: save)
+                        .primaryAction()
+                        .disabled(!TextRules.isValidName(name) || isPrivate == nil)
+                        .bareRow()
+                }
             }
             .orbitForm()
             .scrollDismissesKeyboard(.interactively)
@@ -73,10 +74,6 @@ struct GroupEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(group == nil ? "Create group" : "Save", action: save)
-                        .disabled(!TextRules.isValidName(name) || isPrivate == nil)
-                }
             }
         }
         .interactiveDismissDisabled(!name.isEmpty)

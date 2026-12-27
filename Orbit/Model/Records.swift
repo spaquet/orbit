@@ -21,6 +21,8 @@ nonisolated struct Person: Codable, Identifiable, Sendable {
     var connection = Connection.none
     /// Local conversation ID, unrelated to the profile.
     var thread = UUID()
+    /// Whether both people agreed to save each other, so Orbit stops offering it. Optional, because older files lack it.
+    var savedEachOther: Bool?
 
     var id: ProfileID { card.id }
     var isConnected: Bool { connection == .connected }

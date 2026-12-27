@@ -14,7 +14,7 @@ struct ActivityView: View {
     var body: some View {
         @Bindable var router = router
         NavigationSplitView(preferredCompactColumn: $router.activityColumn) {
-            List(selection: $router.activity) {
+            CardList(selection: $router.activity) {
                 day("Today") { Calendar.current.isDateInToday($0) }
                 day("Earlier") { !Calendar.current.isDateInToday($0) }
                 if !isEmpty {
@@ -22,7 +22,6 @@ struct ActivityView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .listSectionSpacing(.compact)
             .orbitForm()
             .overlay {
                 if isEmpty {
@@ -30,6 +29,7 @@ struct ActivityView: View {
                 }
             }
             .navigationTitle("Activity")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Notification settings", systemImage: "bell") {
@@ -61,7 +61,7 @@ struct ActivityView: View {
         // Sent requests only last while sharing, so they always belong to today.
         let sent = includes(.now) ? account.outgoing.sorted { account.name(of: $0.key) < account.name(of: $1.key) } : []
         if !(reports.isEmpty && applicants.isEmpty && emoji.isEmpty && requests.isEmpty && events.isEmpty && sent.isEmpty) {
-            Section {} header: { ActivityHeading(title) }
+            Section {} header: { SectionHeading(title) }
             ForEach(reports, id: \.report.id) { ReportSection(group: $0.group, report: $0.report) }
             ForEach(Array(emoji)) { event in Section { emojiRow(event) } }
             ForEach(Array(requests)) { request in Section { requestRows(request) } }
@@ -73,7 +73,7 @@ struct ActivityView: View {
                 }
             }
             if !events.isEmpty {
-                Section { ForEach(Array(events)) { eventRow($0) } } header: { ActivityHeading("Updates") }
+                Section { ForEach(Array(events)) { eventRow($0) } } header: { SectionHeading("Updates") }
             }
         }
     }
@@ -85,6 +85,7 @@ struct ActivityView: View {
                 detail: account.person(event.card.id)?.isConnected == true ? "Profile interaction" : "Not connected",
                 date: event.date)
         }
+        .selectableRow(router.activity == event.card.id)
     }
 
     @ViewBuilder
@@ -95,6 +96,7 @@ struct ActivityView: View {
                 id: request.card.id, title: request.card.name,
                 detail: request.kind == .connect ? "Wants to connect" : "Wants to save both profiles")
         }
+        .selectableRow(router.activity == request.card.id)
         .listRowSeparator(.hidden)
         VStack(alignment: .leading, spacing: 14) {
             Group {
@@ -136,17 +138,6 @@ struct ActivityView: View {
             Text(event.name)
             Text(event.kind.title)
         }
-    }
-}
-
-/// A heading above cards in Activity.
-private struct ActivityHeading: View {
-    let title: LocalizedStringKey
-
-    init(_ title: LocalizedStringKey) { self.title = title }
-
-    var body: some View {
-        Text(title).font(.title3.bold()).foregroundStyle(Color.primary).textCase(nil)
     }
 }
 
@@ -242,7 +233,7 @@ private struct ReportSection: View {
                 Button("Ban", role: .destructive) { confirmsBan = true }.tint(Color(.signal)).secondaryAction()
             }
         } header: {
-            ActivityHeading("Group report")
+            SectionHeading("Group report")
         }
         .confirmation(
             "Ban", isPresented: $confirmsBan,

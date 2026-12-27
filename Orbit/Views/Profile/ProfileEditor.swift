@@ -17,6 +17,8 @@ struct ProfileEditor: View {
                 let isWide = space.size.width >= 660
                 HStack(spacing: 0) {
                     form(showsPreview: !isWide)
+                        // Beside the preview, the system leaves no margin on this side.
+                        .padding(.trailing, isWide ? 16 : 0)
                     if isWide {
                         ProfilePreview(name: draft.name, bio: draft.bio, photo: draft.photo).frame(width: space.size.width * 0.42)
                     }
@@ -50,7 +52,7 @@ struct ProfileEditor: View {
     }
 
     private func form(showsPreview: Bool) -> some View {
-        Form {
+        CardForm {
             // !!!: Workaround. The bio editor reads its text only when it appears. Showing it before `onAppear` loaded the
             // draft would leave it empty, and saving would then erase the bio.
             if isNew || !original.name.isEmpty { ProfileFields(draft: $draft) }

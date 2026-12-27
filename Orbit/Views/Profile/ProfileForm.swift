@@ -3,19 +3,12 @@ import SwiftUI
 /// The fields shared by setup, Create profile and Edit profile.
 struct ProfileFields: View {
     @Binding var draft: ProfileDraft
-    @State private var choosesPhoto = false
+    /// Places the photo beside its button, as setup has little room.
+    var isCompact = false
 
     var body: some View {
+        Section { PhotoField(photo: $draft.photo, isCompact: isCompact) }
         Section {
-            HStack(spacing: 18) {
-                Avatar(photo: draft.photo, size: 72)
-                Button("Choose photo", systemImage: "photo") { choosesPhoto = true }
-                    .buttonStyle(.borderless)
-                    .fontWeight(.medium)
-            }
-            .photoChooser(isPresented: $choosesPhoto) { draft.photo = $0 }
-        }
-        Section("Username") {
             TextField("Your display name", text: $draft.name)
                 .textContentType(.nickname)
                 .autocorrectionDisabled()
@@ -23,8 +16,10 @@ struct ProfileFields: View {
                     let limited = TextRules.name(name)
                     if limited != name { draft.name = limited }
                 }
+        } header: {
+            FieldLabel("Username")
         }
-        Section("Bio") { BioEditor(bio: $draft.bio) }
+        Section { BioEditor(bio: $draft.bio) } header: { FieldLabel("Bio") }
         Section {
             Toggle("Let others save when and where we met", isOn: $draft.allowsMeetingDetails)
         } footer: {
@@ -55,7 +50,7 @@ struct ProfilePreview: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                Avatar(photo: photo, size: 112)
+                Avatar(photo: photo, size: 112).portraitRing()
                 Text(name.isEmpty ? String(localized: "Your name") : name).font(.title.bold())
                 Text(BioMarkup.attributed(bio)).lineSpacing(3)
                 Text("Public preview").font(.footnote).foregroundStyle(Color(.slate)).padding(.top, 6)
@@ -77,12 +72,14 @@ struct PreviewSection: View {
     let draft: ProfileDraft
 
     var body: some View {
-        Section("Public preview") {
+        Section {
             VStack(alignment: .leading, spacing: 6) {
                 Text(draft.name.isEmpty ? String(localized: "Your name") : draft.name).font(.headline)
                 if !draft.bio.isEmpty { Text(BioMarkup.attributed(draft.bio)) }
             }
             .accessibilityElement(children: .combine)
+        } header: {
+            SectionHeading("Public preview")
         }
     }
 }

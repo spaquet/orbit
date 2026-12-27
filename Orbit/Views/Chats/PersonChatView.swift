@@ -16,8 +16,8 @@ struct PersonChatView: View {
                 send: { account.sendText($0, ephemeral: $1, to: id) },
                 retry: { account.retry($0, to: id) },
                 isEnded: !person.isConnected
-            ) {
-                SaveProfilesButton(id: id).font(.subheadline.weight(.medium))
+            ) {} closing: {
+                SaveProfilesButton(id: id)
             } replacement: {
                 ended
             }

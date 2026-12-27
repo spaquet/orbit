@@ -15,11 +15,13 @@ extension Account {
 /// How someone can be reached, always in words as well as color.
 struct ReachLabel: View {
     let id: ProfileID
+    /// Whether a live link stands out in teal. Lists stay neutral and mark it on the portrait.
+    var isProminent = true
     @Environment(Account.self) private var account
 
     var body: some View {
         let hops = account.live[id]?.hops
-        Text(text(hops)).foregroundStyle(hops == nil ? Color(.slate) : Color(.liveTeal))
+        Text(text(hops)).foregroundStyle(hops == nil || !isProminent ? Color(.slate) : Color(.liveTeal))
     }
 
     private func text(_ hops: Int?) -> LocalizedStringKey {
@@ -43,7 +45,7 @@ struct PersonRow: View {
             Avatar(photo: account.photo(of: id), isLive: account.live[id]?.hops == 1)
             VStack(alignment: .leading, spacing: 3) {
                 Text(name).fontWeight(.semibold).lineLimit(1)
-                ReachLabel(id: id).font(.subheadline)
+                ReachLabel(id: id, isProminent: false).font(.subheadline)
             }
             Spacer(minLength: 8)
             if account.person(id)?.isSaved != true {

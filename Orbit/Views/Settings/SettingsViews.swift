@@ -5,7 +5,7 @@ struct MessagePrivacyView: View {
     var group: GroupSummary?
 
     var body: some View {
-        Form {
+        CardForm {
             if let group {
                 Section {
                     Text(group.isPrivate
@@ -37,7 +37,7 @@ struct NotificationSettingsView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 LabeledContent("Local alerts", value: status)
                 if model.notifier.access == .notAsked {
@@ -48,13 +48,15 @@ struct NotificationSettingsView: View {
             } footer: {
                 Text("Generic alerts keep names and messages private. Unread items stay in Orbit.")
             }
-            Section("Example") {
+            Section {
                 Label {
                     Text("Orbit").fontWeight(.semibold)
                     Text("New interaction")
                 } icon: {
                     Image(systemName: "bell")
                 }
+            } header: {
+                SectionHeading("Example")
             }
             Section {} footer: {
                 Text("Alerts in the background depend on iOS letting Orbit receive over Bluetooth.")
@@ -82,7 +84,7 @@ struct MeshStatusView: View {
     private var isOn: Bool { model.radio.status == .on }
 
     var body: some View {
-        Form {
+        CardForm {
             if !isOn, model.radio.status != .starting {
                 Section { BluetoothProblem() }
             }
@@ -109,7 +111,7 @@ struct BlockedPeopleView: View {
     @Environment(Account.self) private var account
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 if account.state.blocked.isEmpty { Text("No blocked people.").foregroundStyle(Color(.slate)) }
                 ForEach(account.state.blocked) { person in
@@ -120,7 +122,7 @@ struct BlockedPeopleView: View {
                     }
                 }
             } header: {
-                Text("Only for \(account.profile.card.name)").textCase(nil)
+                Text("Only for \(account.profile.card.name)").headerNote()
             } footer: {
                 Text("After unblocking, you need to connect again to chat.")
             }

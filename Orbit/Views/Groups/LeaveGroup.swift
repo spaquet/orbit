@@ -12,6 +12,8 @@ struct LeaveGroupButton: View {
         Button("Leave group", role: .destructive) {
             if account.state.groups[id].map(account.isLastAdmin) == true { choosesSuccessor = true } else { confirmsLeave = true }
         }
+        .fontWeight(.medium)
+        .padding(.vertical, 8)
         .confirmation("Leave group", isPresented: $confirmsLeave, message: "You’ll lose access to future messages.") {
             router.closeGroup(id)
             account.leave(id)
@@ -38,7 +40,7 @@ struct SuccessorView: View {
     @State private var handover: Task<Void, Never>?
 
     var body: some View {
-        Form {
+        CardForm {
             if let group = account.state.groups[id] {
                 Section { GroupHeader(summary: group.summary) }
                 if let waitingFor {
@@ -100,7 +102,7 @@ struct SuccessorView: View {
             Text(isDeletingProfile
                 ? "You’re the last admin. Choose someone before deleting your profile, or go back to delete anyway."
                 : "You’re the last admin. Choose someone to take over before you leave.")
-                .textCase(nil)
+                .headerNote()
         } footer: {
             if !people.isEmpty { Text("They need to be nearby to confirm.") }
         }

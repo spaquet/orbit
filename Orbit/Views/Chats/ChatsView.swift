@@ -10,27 +10,33 @@ struct ChatsView: View {
     var body: some View {
         @Bindable var router = router
         NavigationSplitView(preferredCompactColumn: $router.chatColumn) {
-            List(selection: $router.chat) {
+            CardList(selection: $router.chat) {
                 if !account.groups.isEmpty {
-                    Section("Groups") {
+                    Section {
                         ForEach(account.groups) { group in
                             NavigationLink(value: Router.Chat.group(group.id)) {
                                 GroupRow(
                                     summary: group.summary, detail: group.isActive ? nil : "No longer in group",
                                     showsAbout: group.isActive, thread: group.thread)
                             }
+                            .selectableRow(router.chat == .group(group.id))
                         }
+                    } header: {
+                        SectionHeading("Groups")
                     }
                 }
                 if !account.chats.isEmpty {
-                    Section("Messages") {
+                    Section {
                         ForEach(account.chats) { person in
                             NavigationLink(value: Router.Chat.person(person.id)) { row(person) }
+                                .selectableRow(router.chat == .person(person.id))
                         }
+                    } header: {
+                        SectionHeading("Messages")
                     }
                 }
                 if !account.chats.isEmpty || !account.groups.isEmpty {
-                    Section { Button("Create group", systemImage: "plus") { router.sheet = .newGroup } }
+                    Section { Button("Create group", systemImage: "plus") { router.sheet = .newGroup }.softAction().bareRow() }
                 }
             }
             .listStyle(.insetGrouped)
@@ -47,9 +53,13 @@ struct ChatsView: View {
                 }
             }
             .navigationTitle("Chats")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
+                ToolbarItem(placement: .primaryAction) {
                     Button("Join a group", systemImage: "qrcode") { router.sheet = .joinGroup }
+                }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
                     Button("New conversation", systemImage: "square.and.pencil") { router.sheet = .newConversation }
                 }
             }
@@ -134,7 +144,7 @@ struct ChatPreview: View {
     var body: some View {
         let last = account.conversation(thread).messages.last { $0.author.map { !account.isBlocked($0.id) } ?? true }
         if let last {
-            Text(last.isEphemeral ? String(localized: "Ephemeral message") : last.text)
+            Text(last.isEphemeral ? String(localized: "Ephemeral message") : last.text.replacing("\n", with: " "))
         } else {
             Text("Start a conversation")
         }
@@ -144,7 +154,7 @@ struct ChatPreview: View {
 /// Marks a conversation with unread messages.
 struct UnreadMark: View {
     var body: some View {
-        Circle().fill(Color(.signal)).frame(width: 11, height: 11).accessibilityLabel("Unread")
+        Circle().fill(Color(.cobalt)).frame(width: 11, height: 11).accessibilityLabel("Unread")
     }
 }
 
@@ -156,7 +166,7 @@ struct NewConversationView: View {
     var body: some View {
         let people = account.chats.filter(\.isConnected)
         NavigationStack {
-            List {
+            CardForm {
                 Section {
                     ForEach(people) { person in
                         Button { router.open(.person(person.id)) } label: {
@@ -167,7 +177,7 @@ struct NewConversationView: View {
                 } footer: {
                     if people.isEmpty { Text("Connect with someone in People to start a chat.") }
                 }
-                Section { Button("Create group", systemImage: "plus") { router.sheet = .newGroup } }
+                Section { Button("Create group") { router.sheet = .newGroup }.primaryAction().bareRow() }
             }
             .orbitForm()
             .navigationTitle("New conversation")

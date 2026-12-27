@@ -8,7 +8,7 @@ struct DeleteProfileView: View {
 
     var body: some View {
         let groups = account.groups.filter(account.isLastAdmin)
-        Form {
+        CardForm {
             if !groups.isEmpty {
                 Section {
                     ForEach(groups) { group in
@@ -19,7 +19,7 @@ struct DeleteProfileView: View {
                         }
                     }
                 } header: {
-                    Text("Choose a new admin for these groups, or delete anyway.").textCase(nil)
+                    Text("Choose a new admin for these groups, or delete anyway.").headerNote()
                 }
             }
             Section {

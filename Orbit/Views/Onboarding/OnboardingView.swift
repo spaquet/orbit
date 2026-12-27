@@ -90,20 +90,29 @@ struct OnboardingView: View {
         Group {
             switch step {
             case .welcome:
-                Button("Get started") { step = .permissions }
+                next("Get started") { step = .permissions }
             case .permissions where model.radio.status == .notAsked:
-                Button("Review Bluetooth") { model.radio.activate() }
+                next("Review Bluetooth") { model.radio.activate() }
             case .permissions where model.notifier.access == .notAsked:
-                Button("Review notifications") { Task { await model.notifier.request() } }
+                next("Review notifications") { Task { await model.notifier.request() } }
             case .permissions:
-                Button(model.radio.status == .denied ? "Continue offline" : "Continue") { step = .profile }
+                next(model.radio.status == .denied ? "Continue offline" : "Continue") { step = .profile }
             case .profile:
-                Button("Finish setup", action: finish).disabled(!draft.isValid)
+                next("Finish setup", action: finish).disabled(!draft.isValid)
             }
         }
         .primaryAction()
         .padding(.horizontal, 28)
         .padding(.vertical, 12)
+    }
+
+    private func next(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Text(title)
+                Image(systemName: "arrow.forward").accessibilityHidden(true)
+            }
+        }
     }
 
     // MARK: Steps
@@ -137,7 +146,7 @@ struct OnboardingView: View {
     }
 
     private var permissions: some View {
-        Form {
+        CardForm {
             Section {
                 PermissionRow(
                     symbol: "antenna.radiowaves.left.and.right", title: "Bluetooth",
@@ -149,8 +158,8 @@ struct OnboardingView: View {
                     }
             } header: {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Stay connected").font(.largeTitle.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
-                    Text("Review each permission. You can change your mind later in Settings.").font(.body)
+                    Text("Stay connected").font(.largeTitle.bold()).foregroundStyle(Color.primary).accessibilityAddTraits(.isHeader)
+                    Text("Review each permission. You can change your mind later in Settings.").font(.body).foregroundStyle(Color(.slate))
                 }
                 .textCase(nil)
                 .padding(.bottom, 12)
@@ -183,13 +192,13 @@ struct OnboardingView: View {
     }
 
     private func profile(showsPreview: Bool) -> some View {
-        Form {
+        CardForm {
             // !!!: Workaround. An empty section is how a `Form` shows a large title that scrolls with its fields.
             Section {} header: {
-                Text("Create your profile").font(.largeTitle.bold()).foregroundStyle(.primary).textCase(nil)
+                Text("Create your profile").font(.largeTitle.bold()).foregroundStyle(Color.primary).textCase(nil)
                     .accessibilityAddTraits(.isHeader)
             }
-            ProfileFields(draft: $draft)
+            ProfileFields(draft: $draft, isCompact: true)
             if showsPreview { PreviewSection(draft: draft) }
             Section {
                 if model.radio.status == .on {

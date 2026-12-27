@@ -133,7 +133,7 @@ private struct CoverView: View {
 
     @ViewBuilder
     private func message(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        Image(systemName: symbol).font(.system(size: 44)).foregroundStyle(.tint).accessibilityHidden(true)
+        Image(systemName: symbol).font(.system(size: 44)).foregroundStyle(.primary).accessibilityHidden(true)
         Text(title).font(.title2.bold())
         Text(detail).foregroundStyle(Color(.slate))
     }

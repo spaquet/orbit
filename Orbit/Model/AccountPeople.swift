@@ -124,6 +124,7 @@ extension Account {
         outgoing[peer.id] = nil
         guard accepted else { return true }
         if state.people[peer.id]?.isSaved != true { store(peer) }
+        state.people[peer.id]?.savedEachOther = true
         record(.saved, peer)
         return true
     }
@@ -208,7 +209,10 @@ extension Account {
             reply(.connectionResponse(accepted: accept), to: request.card.id)
         case .save:
             guard state.people[request.card.id]?.isConnected == true else { break }
-            if accept, let peer, state.people[peer.id]?.isSaved != true { store(peer) }
+            if accept, let peer {
+                if state.people[peer.id]?.isSaved != true { store(peer) }
+                state.people[peer.id]?.savedEachOther = true
+            }
             reply(.saveResponse(accepted: accept), to: request.card.id)
         }
         save()

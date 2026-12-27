@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Messages with a composer below, shared by direct and group chats.
-struct ChatView<Extra: View, Replacement: View>: View {
+struct ChatView<Extra: View, Closing: View, Replacement: View>: View {
     let thread: UUID
     let isPublic: Bool
     /// The group whose authors can be acted on.
@@ -11,7 +11,10 @@ struct ChatView<Extra: View, Replacement: View>: View {
     let retry: (Message) -> Void
     /// Shown in place of the composer when sending is no longer possible.
     var isEnded = false
+    /// Shown above the messages, such as a group's description.
     @ViewBuilder var extra: Extra
+    /// Shown below the latest message, such as an action about the person.
+    @ViewBuilder var closing: Closing
     @ViewBuilder var replacement: Replacement
 
     @Environment(OrbitModel.self) private var model
@@ -46,6 +49,15 @@ struct ChatView<Extra: View, Replacement: View>: View {
         }
     }
 
+    /// A date such as "Today, 9:32 AM", in the person's language.
+    private static func heading(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return formatter.string(from: date)
+    }
+
     private func submit(_ text: String, _ isEphemeral: Bool) {
         send(text, isEphemeral)
         position.scrollTo(edge: .bottom)
@@ -69,7 +81,7 @@ struct ChatView<Extra: View, Replacement: View>: View {
                 ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                     VStack(spacing: 10) {
                         if index == 0 || message.arrivedAt.timeIntervalSince(messages[index - 1].arrivedAt) > 1_800 {
-                            Text(message.arrivedAt, format: .dateTime.weekday().day().month().hour().minute())
+                            Text(Self.heading(message.arrivedAt))
                                 .font(.footnote)
                                 .foregroundStyle(Color(.slate))
                                 .padding(.top, 8)
@@ -80,6 +92,7 @@ struct ChatView<Extra: View, Replacement: View>: View {
                             retry: canSend ? { retry(message) } : nil)
                     }
                 }
+                closing.padding(.top, 6)
                 if messages.contains(where: \.isEphemeral) {
                     Label("Ephemeral messages disappear when you leave.", systemImage: "timer")
                         .font(.footnote)
@@ -171,19 +184,30 @@ private struct MessageRow: View {
             if message.isEphemeral {
                 Label("Ephemeral", systemImage: "timer").font(.caption.weight(.semibold)).opacity(0.85)
             }
-            Text(text).tint(message.isMine ? .white : .accentColor)
+            Text(text).tint(message.isMine && !message.isEphemeral ? .white : .accentColor)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .foregroundStyle(message.isMine ? .white : .primary)
-        .background(message.isMine ? Color(.cobalt) : Color(.pebble), in: .rect(cornerRadius: 20))
+        .foregroundStyle(message.isEphemeral ? Color.accentColor : message.isMine ? .white : .primary)
+        .background(fill, in: shape)
         .overlay {
             if message.isEphemeral {
-                RoundedRectangle(cornerRadius: 20).strokeBorder(Color.accentColor.opacity(0.7), style: .init(lineWidth: 1.5, dash: [5, 4]))
+                shape.strokeBorder(Color.accentColor, style: .init(lineWidth: 1, dash: [4, 3]))
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(message.isMine ? Text("You") : Text(message.author?.name ?? ""))
+    }
+
+    private var fill: Color {
+        message.isEphemeral ? Color(.wash) : message.isMine ? Color(.cobalt) : Color(.pebble)
+    }
+
+    /// The corner beside the author is tighter, so a bubble points to its side.
+    private var shape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: 20, bottomLeadingRadius: message.isMine ? 20 : 6,
+            bottomTrailingRadius: message.isMine ? 6 : 20, topTrailingRadius: 20)
     }
 
     /// Links differ from other text by more than their color.
@@ -201,7 +225,7 @@ private struct MessageRow: View {
             case .delivered: Text("Delivered")
             case .failed:
                 Label("Not delivered", systemImage: "exclamationmark.circle").foregroundStyle(Color(.signal))
-                if let retry { Button("Retry", action: retry).fontWeight(.semibold) }
+                if let retry { Button("Retry", action: retry).fontWeight(.semibold).foregroundStyle(Color.accentColor) }
             case nil: EmptyView()
             }
         }
@@ -235,6 +259,7 @@ private struct Composer: View {
                     Image(systemName: "chevron.down").imageScale(.small)
                 }
                 .font(.footnote.weight(.semibold))
+                .foregroundStyle(isEphemeral ? Color.accentColor : Color(.slate))
                 .frame(minHeight: 32)
                 .contentShape(.rect)
             }

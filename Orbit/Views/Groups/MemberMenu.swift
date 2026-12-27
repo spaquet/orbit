@@ -88,9 +88,11 @@ private struct ReportView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 switch progress {
-                case .choosing: choices
+                case .choosing:
+                    choices
+                    Section { Button("Send report", action: send).primaryAction().disabled(reason == nil).bareRow() }
                 case .sending: Section { HStack(spacing: 12) { ProgressView(); Text("Sending…") } }
                 case .sent: Section { Label("Sent", systemImage: "checkmark") }
                 case .failed:
@@ -105,9 +107,6 @@ private struct ReportView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
-                if progress == .choosing {
-                    ToolbarItem(placement: .confirmationAction) { Button("Send report", action: send).disabled(reason == nil) }
-                }
             }
             .confirmation(
                 "Block", isPresented: $confirmsBlock,
@@ -117,7 +116,7 @@ private struct ReportView: View {
                 account.block(member)
             }
         }
-        .presentationDetents([.medium, .large])
+        .compactSheet()
     }
 
     private var choices: some View {
@@ -127,8 +126,9 @@ private struct ReportView: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
+            .listRowBackground(Color(.cloud))
         } header: {
-            Text(member.name).font(.headline).foregroundStyle(.primary).textCase(nil)
+            Text(member.name).font(.headline).foregroundStyle(Color.primary).textCase(nil)
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Admins will see your name, this person and the reason. Messages aren’t included. This person won’t be told.")

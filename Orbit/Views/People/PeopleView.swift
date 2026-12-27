@@ -20,11 +20,12 @@ struct PeopleView: View {
     @Environment(Router.self) private var router
     @State private var filter = Filter.nearMe
     @State private var query = ""
+    @State private var isSearching = false
 
     var body: some View {
         @Bindable var router = router
         NavigationSplitView(preferredCompactColumn: $router.peopleColumn) {
-            List(selection: $router.person) {
+            CardList(selection: $router.person) {
                 Picker("Show", selection: $filter) {
                     ForEach(Filter.allCases, id: \.self) { Text($0.title) }
                 }
@@ -32,13 +33,17 @@ struct PeopleView: View {
                 .labelsHidden()
                 .listRowBackground(Color.clear)
                 .listRowInsets(.init())
+                .listRowSeparator(.hidden)
                 content
             }
             .listStyle(.insetGrouped)
             .orbitForm()
-            .searchable(text: $query, prompt: "Find a person")
+            .searchable(text: $query, isPresented: $isSearching, prompt: "Find a person")
+            .searchToolbarBehavior(.minimize)
             .navigationTitle("People")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
+                DefaultToolbarItem(kind: .search, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) {
                     Button("My profiles") { router.tab = .profile }
                         .buttonStyle(ProfileButtonStyle(photo: account.image(account.profile.card.photo)))
@@ -46,7 +51,10 @@ struct PeopleView: View {
             }
             .onAppear { model.radio.boostDiscovery() }
             // A name typed for one profile must not stay visible under another.
-            .onChange(of: account.localID) { query = "" }
+            .onChange(of: account.localID) {
+                query = ""
+                isSearching = false
+            }
         } detail: {
             NavigationStack {
                 if let id = router.person {
@@ -70,7 +78,7 @@ struct PeopleView: View {
     @ViewBuilder
     private var content: some View {
         if filter != .met, model.radio.status != .on, model.radio.status != .starting {
-            BluetoothProblem().listRowBackground(Color.clear)
+            BluetoothProblem().listRowBackground(Color.clear).listRowSeparator(.hidden)
         } else if filter != .met, !model.isSharing {
             ContentUnavailableView {
                 Label("Sharing is off", systemImage: "eye.slash")
@@ -80,6 +88,7 @@ struct PeopleView: View {
                 Button("Turn on sharing") { model.setSharing(true) }.primaryAction()
             }
             .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         } else {
             let people = people
             if filter != .met, query.isEmpty, !people.isEmpty {
@@ -91,14 +100,16 @@ struct PeopleView: View {
             if people.isEmpty {
                 ContentUnavailableView("No people found", systemImage: "person.2", description: Text(emptyText))
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             } else {
                 Section {
                     ForEach(people, id: \.id) { person in
                         NavigationLink(value: person.id) { PersonRow(id: person.id, name: person.name) }
+                            .selectableRow(router.person == person.id)
                     }
                 } header: {
                     HStack {
-                        Text(heading)
+                        SectionHeading(heading)
                         Spacer()
                         Text("^[\(people.count) person](inflect: true)")
                     }
@@ -200,9 +211,9 @@ private struct Radar: View {
                 pin.position(x: size.width * 0.79, y: size.height * 0.73)
                 Button("Bluetooth status", systemImage: "antenna.radiowaves.left.and.right") { router.sheet = .mesh }
                     .labelStyle(.iconOnly)
-                    .font(.title2)
+                    .font(.system(size: 29))
                     .foregroundStyle(.white)
-                    .frame(width: 66, height: 66)
+                    .frame(width: 62, height: 62)
                     .background(Color(.cobalt), in: .circle)
                     .background { Circle().fill(Color(.cobalt).opacity(0.15)).padding(-9) }
                     .shadow(color: Color(.cobalt).opacity(0.27), radius: 8, y: 6)
@@ -220,8 +231,8 @@ private struct Radar: View {
             }
             .buttonStyle(.plain)
         }
-        .frame(height: 250)
-        .padding(.vertical, 12)
+        .frame(height: 235)
+        .padding(.bottom, 8)
     }
 
     private var pin: some View {

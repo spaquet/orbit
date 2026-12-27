@@ -13,11 +13,11 @@ struct GroupAccessView: View {
     var body: some View {
         if let group = account.state.groups[id], group.isActive {
             let isAdmin = account.isAdmin(group)
-            Form {
+            CardForm {
                 Section {
                     GroupHeader(summary: group.summary, role: isAdmin ? "You’re an admin" : "Member")
                     // A pane may share the chat's navigation bar, so its actions stay out of the toolbar.
-                    if isAdmin, isBesideChat { Button("Edit group") { isEditing = true } }
+                    if isAdmin, isBesideChat { Button("Edit group") { isEditing = true }.fontWeight(.medium).bareRow() }
                 }
                 Section {
                     if group.summary.isPrivate {
@@ -32,7 +32,7 @@ struct GroupAccessView: View {
                 }
                 if !group.summary.isPrivate {
                     // Members of a private group leave from the member list.
-                    Section { LeaveGroupButton(id: id) }
+                    Section { LeaveGroupButton(id: id).bareRow() }
                 } else if isAdmin {
                     Section {
                         Button { isInviting = true } label: {
@@ -43,9 +43,11 @@ struct GroupAccessView: View {
                         Text("While requests are on, anyone nearby can see the image and name. Only admins can grant access.")
                     }
                     if !group.applicants.isEmpty {
-                        Section("Requests") {
+                        Section {
                             GroupRow(summary: group.summary)
                             ForEach(group.applicants) { ApplicantRows(applicant: $0, group: id) }
+                        } header: {
+                            SectionHeading("Requests")
                         }
                     }
                 }
@@ -53,8 +55,7 @@ struct GroupAccessView: View {
                     Section {
                         Button("Open group chat") { router.closeGroupAccess() }
                             .primaryAction()
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
+                            .bareRow()
                     }
                 }
             }
@@ -93,7 +94,8 @@ struct MembersView: View {
 
     var body: some View {
         if let group = account.state.groups[id], group.isActive {
-            Form {
+            CardForm {
+                Section { GroupHeader(summary: group.summary) }
                 Section {
                     LabeledContent { role(account.id, group) } label: {
                         HStack(spacing: 13) {
@@ -113,7 +115,7 @@ struct MembersView: View {
                         }
                     }
                 }
-                Section { LeaveGroupButton(id: id) }
+                Section { LeaveGroupButton(id: id).bareRow() }
             }
             .orbitForm()
             .navigationTitle("Members")
@@ -138,7 +140,8 @@ struct BannedPeopleView: View {
 
     var body: some View {
         let group = account.state.groups[id]
-        Form {
+        CardForm {
+            if let group { Section { GroupHeader(summary: group.summary) } }
             Section {
                 if group?.state.bans.isEmpty != false { Text("No banned people.").foregroundStyle(Color(.slate)) }
                 ForEach(group?.state.bans ?? [], id: \.self) { banned in

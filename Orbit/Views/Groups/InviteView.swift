@@ -12,7 +12,7 @@ struct InviteView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 if let group = account.state.groups[id] { Section { GroupHeader(summary: group.summary) } }
                 Section {
                     Group {

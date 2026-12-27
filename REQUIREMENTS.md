@@ -100,7 +100,7 @@ A one-to-one chat requires a connection approved by both people. A stranger can 
 
 - When both profiles allow saving, either person can save the other without approval.
 - View only works both ways. If either profile is view only, neither person can save the other directly. Explain this beside the setting.
-- Once connected, either person can choose **Save profiles** in the chat or on the profile. The other person sees the request in Activity and accepts or declines. Accepting saves each profile on the other person’s device and leaves the view only setting unchanged for everyone else. Declining changes nothing and the chat continues.
+- Once connected, either person can choose **Save profiles** in the chat or on the profile. Offer it until both have agreed, even to someone who already saved the other directly. The other person sees the request in Activity and accepts or declines. Accepting saves each profile on the other person’s device and leaves the view only setting unchanged for everyone else. Declining changes nothing and the chat continues.
 - Meeting details still follow each profile’s own flag.
 
 ## Meeting privacy

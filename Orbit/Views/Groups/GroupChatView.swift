@@ -15,7 +15,7 @@ struct GroupChatView: View {
                 retry: { account.retry($0, to: id) }
             ) {
                 if !group.summary.about.isEmpty { Text(group.summary.about).font(.subheadline) }
-            } replacement: {}
+            } closing: {} replacement: {}
             .navigationTitle(group.summary.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -59,6 +59,7 @@ struct GroupChatView: View {
                 }
             }
         }
+        .background(Color(.mist))
         .navigationTitle("Group chat")
         .navigationBarTitleDisplayMode(.inline)
     }

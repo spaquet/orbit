@@ -9,7 +9,7 @@ struct MyProfilesView: View {
     var body: some View {
         @Bindable var router = router
         NavigationSplitView(preferredCompactColumn: $router.settingColumn) {
-            List(selection: $router.setting) {
+            CardList(selection: $router.setting) {
                 Section {
                     ForEach(model.profiles) { profile in
                         Button { model.select(profile.id) } label: { row(profile) }.buttonStyle(.plain)
@@ -26,16 +26,23 @@ struct MyProfilesView: View {
                 } footer: {
                     Text("Switching profiles stops sharing. Contacts, chats and interactions stay separate.")
                 }
-                Section("Preferences") {
+                Section {
                     NavigationLink(value: Router.Setting.notifications) { Label("Notifications", systemImage: "bell") }
+                        .selectableRow(router.setting == .notifications)
                     NavigationLink(value: Router.Setting.privacy) { Label("Message privacy", systemImage: "lock") }
+                        .selectableRow(router.setting == .privacy)
                     NavigationLink(value: Router.Setting.mesh) { Label("Bluetooth mesh", systemImage: "antenna.radiowaves.left.and.right") }
+                        .selectableRow(router.setting == .mesh)
                     NavigationLink(value: Router.Setting.blocked) { Label("Blocked people", systemImage: "hand.raised") }
+                        .selectableRow(router.setting == .blocked)
+                } header: {
+                    SectionHeading("Preferences")
                 }
             }
             .listStyle(.insetGrouped)
             .orbitForm()
             .navigationTitle("My profiles")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add profile", systemImage: "plus") { router.sheet = .createProfile }
