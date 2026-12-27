@@ -1,5 +1,7 @@
 # Orbit screen and control map
 
+The pencil edits the selected profile, group or saved place. The X cancels or closes a sheet. Keep localized accessibility labels on both icons. Native alerts use the system’s localized Cancel action.
+
 Open [the interactive design](index.html) and select a flow. **Overview** compares three sample states that share the same account. In **Folded**, use the caption below the device to jump to a screen. In **Unfolded**, select a row to work in the adjacent pane. Reload to reset the examples.
 
 Use [the requirements](../REQUIREMENTS.md) for product rules. This map describes the interface and sample data. The flow picker, screen captions, and simulated Settings controls belong to the design viewer.

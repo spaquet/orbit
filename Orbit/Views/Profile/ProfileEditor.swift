@@ -29,10 +29,13 @@ struct ProfileEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { if draft == original { dismiss() } else { confirmsDiscard = true } }
-                        .confirmationDialog("Discard your changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
-                            Button("Discard changes", role: .destructive) { dismiss() }
-                        }
+                    Button("Cancel", systemImage: "xmark", role: .cancel) {
+                        if draft == original { dismiss() } else { confirmsDiscard = true }
+                    }
+                    .labelStyle(.iconOnly)
+                    .confirmationDialog("Discard your changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                        Button("Discard changes", role: .destructive) { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!draft.isValid) }
             }

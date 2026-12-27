@@ -43,7 +43,7 @@ struct ChatView<Extra: View, Closing: View, Replacement: View>: View {
         .toolbarVisibility(width == .compact ? .hidden : .automatic, for: .tabBar)
         .alert("Open link?", isPresented: Binding { link != nil } set: { if !$0 { link = nil } }, presenting: link) { url in
             Button("Open in browser") { openURL(url) }
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
         } message: { url in
             Text("\(url.absoluteString)\n\nOpening it may use the internet and leave browser history.")
         }

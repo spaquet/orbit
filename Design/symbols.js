@@ -33,6 +33,7 @@ const paths = {
   ellipsis: "M5 12h.1M12 12h.1M19 12h.1",
   checkmark: "M4 12l5 6L20 5",
   plus: "M12 4v16M4 12h16",
+  pencil: "M3 21l1-5L17 3q1-1 2 0l2 2q1 1 0 2L8 20ZM14 6l4 4",
   xmark: "M5 5l14 14M5 19 19 5",
   "arrow.up": "M12 21V4M5 11l7-7 7 7",
   "arrow.right": "M3 12h17m-7-7 7 7-7 7",

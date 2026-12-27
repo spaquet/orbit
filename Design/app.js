@@ -404,8 +404,9 @@ function detail(d) {
             ? sub("Last meeting") +
               card(
                 row("calendar", i === 0 && !a.removed?.has(i) ? "April 18, 2026" : "Today") +
-                  (a.saved.get(i) ? row("mappin.and.ellipse", esc(a.saved.get(i))) : "") +
-                  btn("place", a.saved.get(i) ? "Edit place" : "Add place", "text row"),
+                  (a.saved.get(i)
+                    ? row("mappin.and.ellipse", esc(a.saved.get(i)), round("place", "pencil", "Edit place"))
+                    : btn("place", "Add place", "text row")),
               )
             : hint("Meeting details are private.")
           : "") +
@@ -560,7 +561,7 @@ function requestCard(g, id) {
 }
 function myProfiles() {
   return (
-    title("My profiles", round("go:Create profile", "plus", "Add profile")) +
+    title("My profiles", round("go:Edit profile", "pencil", "Edit profile") + round("go:Create profile", "plus", "Add profile")) +
     scroll(
       card(
         profiles
@@ -575,10 +576,7 @@ function myProfiles() {
           )
           .join(""),
       ) +
-        card(
-          toggle("Share this profile", "sharing", sharing) +
-            btn("go:Edit profile", icon("square.and.pencil") + "Edit profile", "row"),
-        ) +
+        card(toggle("Share this profile", "sharing", sharing)) +
         hint("Switching profiles stops sharing. Contacts, chats and interactions stay separate.") +
         sub("Preferences") +
         card(
@@ -721,7 +719,7 @@ function access(d) {
       : "";
   if (g.member) return bar("Group access") + scroll(groupHeader(g, " · Member") + privacy + leave);
   return (
-    bar("Group access", btn("go:Edit group", "Edit", "text")) +
+    bar("Group access", round("go:Edit group", "pencil", "Edit group")) +
     scroll(
       groupHeader(g, " · You’re an admin") +
         privacy +
@@ -996,8 +994,7 @@ function sheet(d) {
       who +
       "</h3>" +
       hint(copy + (a === "ban" && g.access === "Public" ? " They can still read messages." : "")) +
-      btn("confirmAction:" + a, label, "secondary full " + (a === "promote" ? "" : "danger")) +
-      btn("close", "Cancel", "text full");
+      btn("confirmAction:" + a, label, "secondary full " + (a === "promote" ? "" : "danger"));
   } else
     switch (a) {
       case "members":
@@ -1118,8 +1115,7 @@ function sheet(d) {
           portraits[d.member] +
           "</h3>" +
           hint("You'll leave once their phone confirms.") +
-          (d.deleting ? btn("deleteAnyway", "Delete anyway", "danger text full") : "") +
-          btn("close", "Cancel", "text full");
+          (d.deleting ? btn("deleteAnyway", "Delete anyway", "danger text full") : "");
         break;
       case "blocked":
         t = "Blocked people";
@@ -1319,7 +1315,7 @@ function sheet(d) {
         break;
       }
     }
-  return `<div class="sheetBg"><section role="dialog" aria-label="${t}" class="sheet"><div class="bar"><span class="gap"></span><h2>${t}</h2>${round("close", "xmark", "Close")}</div>${body}</section></div>`;
+  return `<div class="sheetBg"><section role="dialog" aria-label="${t}" class="sheet"><div class="bar"><span class="gap"></span><h2>${t}</h2>${round("close", "xmark", confirmations[a] || a === "waiting" ? "Cancel" : "Close")}</div>${body}</section></div>`;
 }
 function content(s, d) {
   switch (s) {

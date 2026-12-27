@@ -73,7 +73,10 @@ struct GroupEditor: View {
             .navigationTitle(group == nil ? "New group" : "Edit group")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
+                        .labelStyle(.iconOnly)
+                }
             }
         }
         .interactiveDismissDisabled(!name.isEmpty)

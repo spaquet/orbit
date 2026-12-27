@@ -77,7 +77,7 @@ extension View {
     ) -> some View {
         alert(title, isPresented: isPresented) {
             Button(title, role: role, action: action)
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
         } message: {
             Text(message)
         }

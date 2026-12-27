@@ -118,8 +118,16 @@ struct ProfileDetailView: View {
         if let last = person?.meetings.last {
             Section {
                 Label(last.date.formatted(date: .long, time: .shortened), systemImage: "calendar")
-                if let place = last.place { Label(place, systemImage: "mappin.and.ellipse") }
-                Button(last.place == nil ? "Add place" : "Edit place") { editedMeeting = last }
+                if let place = last.place {
+                    HStack {
+                        Label(place, systemImage: "mappin.and.ellipse")
+                        Spacer()
+                        Button("Edit place", systemImage: "pencil") { editedMeeting = last }
+                            .labelStyle(.iconOnly)
+                    }
+                } else {
+                    Button("Add place") { editedMeeting = last }
+                }
             } header: {
                 SectionHeading("Last meeting")
             }

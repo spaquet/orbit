@@ -90,7 +90,7 @@ private struct PhotoChooser: ViewModifier {
                     Button("Open Settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
                 }
                 Button("Photo Library") { showsLibrary = true }
-                Button("Cancel", role: .cancel) {}
+                Button(role: .cancel) {}
             } message: { problem in
                 Text(problem.detail)
             }

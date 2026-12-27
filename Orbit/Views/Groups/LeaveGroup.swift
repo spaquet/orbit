@@ -50,10 +50,12 @@ struct SuccessorView: View {
                             Text(waitingFor.name)
                             Spacer()
                             ProgressView()
-                        }
-                        Button("Cancel", role: .cancel) {
-                            handover?.cancel()
-                            self.waitingFor = nil
+                            Button("Cancel", systemImage: "xmark", role: .cancel) {
+                                handover?.cancel()
+                                self.waitingFor = nil
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
                         }
                     } footer: {
                         Text("You’ll leave once their phone confirms.")

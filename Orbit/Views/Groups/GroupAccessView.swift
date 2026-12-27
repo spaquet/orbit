@@ -10,6 +10,12 @@ struct GroupAccessView: View {
     @State private var isEditing = false
     @State private var isInviting = false
 
+    private var editButton: some View {
+        Button("Edit group", systemImage: "pencil") { isEditing = true }
+            .labelStyle(.iconOnly)
+            .tint(.accentColor)
+    }
+
     var body: some View {
         if let group = account.state.groups[id], group.isActive {
             let isAdmin = account.isAdmin(group)
@@ -17,7 +23,7 @@ struct GroupAccessView: View {
                 Section {
                     GroupHeader(summary: group.summary, role: isAdmin ? "You’re an admin" : "Member")
                     // A pane may share the chat's navigation bar, so its actions stay out of the toolbar.
-                    if isAdmin, isBesideChat { Button("Edit group") { isEditing = true }.fontWeight(.medium).bareRow() }
+                    if isAdmin, isBesideChat { editButton.frame(minHeight: 44).bareRow() }
                 }
                 Section {
                     if group.summary.isPrivate {
@@ -64,7 +70,7 @@ struct GroupAccessView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if isAdmin, !isBesideChat {
-                    ToolbarItem(placement: .primaryAction) { Button("Edit") { isEditing = true }.tint(.accentColor) }
+                    ToolbarItem(placement: .primaryAction) { editButton }
                         .sharedBackgroundVisibility(.hidden)
                 }
             }

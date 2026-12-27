@@ -70,7 +70,10 @@ struct ReviewPhotoView: View {
             .navigationTitle("Review photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
+                        .labelStyle(.iconOnly)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Use Photo", action: use).disabled(working != nil)
                 }
@@ -83,7 +86,7 @@ struct ReviewPhotoView: View {
                     acceptedServers = true
                     showsPlayground = true
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(role: .cancel) {}
             } message: {
                 Text("Your photo and any description you add are sent to Apple’s servers to create this style. This needs internet access.")
             }

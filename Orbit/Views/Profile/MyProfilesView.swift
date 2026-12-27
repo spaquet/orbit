@@ -22,7 +22,6 @@ struct MyProfilesView: View {
                             ? (model.isVisible ? String(localized: "Your profile is visible nearby") : String(localized: "Sharing starts when Bluetooth is on"))
                             : String(localized: "Your profile is hidden")
                     })
-                    Button("Edit profile", systemImage: "square.and.pencil") { router.sheet = .editProfile }
                 } footer: {
                     Text("Switching profiles stops sharing. Contacts, chats and interactions stay separate.")
                 }
@@ -44,7 +43,9 @@ struct MyProfilesView: View {
             .navigationTitle("My profiles")
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Edit profile", systemImage: "pencil") { router.sheet = .editProfile }
+                        .labelStyle(.iconOnly)
                     Button("Add profile", systemImage: "plus") { router.sheet = .createProfile }
                 }
             }
