@@ -20,6 +20,12 @@ final class Notifier: NSObject {
     var opened: Target?
     /// Threads with an alert that nobody has read yet, so a busy group alerts once.
     @ObservationIgnored private var announced: Set<UUID> = []
+    /// Runs every change to alerts and the badge, in order.
+    ///
+    /// - Important: Keep these calls off the main thread. Removing alerts waits for a reply from the system's notification
+    ///   service, and the app freezes for as long as that service is busy. Keep the queue serial too, or an alert could be
+    ///   posted after the call that clears it.
+    @ObservationIgnored private let queue = DispatchQueue(label: "notifier", qos: .userInitiated)
 
     override init() {
         super.init()
@@ -59,23 +65,27 @@ final class Notifier: NSObject {
         }
         setBadge(badge)
         if case .groupMessage(let thread) = alert, !announced.insert(thread).inserted { return }
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.sound = .default
-        content.badge = badge as NSNumber
-        content.threadIdentifier = thread?.uuidString ?? "activity"
-        content.userInfo = ["profile": profile.uuidString, "thread": thread?.uuidString ?? ""]
-        // One alert per conversation. A newer one replaces it.
-        let request = UNNotificationRequest(identifier: thread?.uuidString ?? "activity", content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+        queue.async {
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.sound = .default
+            content.badge = badge as NSNumber
+            content.threadIdentifier = thread?.uuidString ?? "activity"
+            content.userInfo = ["profile": profile.uuidString, "thread": thread?.uuidString ?? ""]
+            // One alert per conversation. A newer one replaces it.
+            let request = UNNotificationRequest(identifier: thread?.uuidString ?? "activity", content: content, trigger: nil)
+            UNUserNotificationCenter.current().add(request)
+        }
     }
 
     /// Removes the alert of a conversation, or of Activity when `thread` is nil.
     func clear(_ thread: UUID?, badge: Int) {
         if let thread { announced.remove(thread) }
         let id = [thread?.uuidString ?? "activity"]
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: id)
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: id)
+        queue.async {
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: id)
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: id)
+        }
         setBadge(badge)
     }
 
@@ -83,14 +93,16 @@ final class Notifier: NSObject {
     func clearAll() {
         announced = []
         opened = nil
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        queue.async {
+            UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+            UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        }
         setBadge(0)
     }
 
     /// Updates the number on the app icon without showing an alert.
     func setBadge(_ count: Int) {
-        UNUserNotificationCenter.current().setBadgeCount(count)
+        queue.async { UNUserNotificationCenter.current().setBadgeCount(count) }
     }
 }
 
