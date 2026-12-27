@@ -15,17 +15,14 @@ struct ActivityView: View {
         @Bindable var router = router
         NavigationSplitView(preferredCompactColumn: $router.activityColumn) {
             List(selection: $router.activity) {
-                reports
-                requests
-                applicants
-                sent
-                events
-                emoji
+                day("Today") { Calendar.current.isDateInToday($0) }
+                day("Earlier") { !Calendar.current.isDateInToday($0) }
                 if !isEmpty {
                     Section {} footer: { Text("Alerts on your lock screen hide names, emoji and message content.") }
                 }
             }
             .listStyle(.insetGrouped)
+            .listSectionSpacing(.compact)
             .orbitForm()
             .overlay {
                 if isEmpty {
@@ -35,7 +32,7 @@ struct ActivityView: View {
             .navigationTitle("Activity")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Notification settings", systemImage: "bell.badge") {
+                    Button("Notification settings", systemImage: "bell") {
                         router.setting = .notifications
                         router.tab = .profile
                     }
@@ -52,54 +49,56 @@ struct ActivityView: View {
         }
     }
 
-    private var reports: some View {
-        ForEach(account.adminGroups) { group in
-            ForEach(account.visibleReports(group)) { report in ReportSection(group: group, report: report) }
+    /// Everything from one period: decisions about groups first, then people, then updates.
+    @ViewBuilder
+    private func day(_ title: LocalizedStringKey, _ includes: @escaping (Date) -> Bool) -> some View {
+        let groups = account.adminGroups
+        let reports = groups.flatMap { group in account.visibleReports(group).filter { includes($0.date) }.map { (group: group, report: $0) } }
+        let applicants = groups.flatMap { group in group.applicants.filter { includes($0.date) }.map { (group: group, applicant: $0) } }
+        let emoji = account.state.emoji.filter { includes($0.date) }.reversed()
+        let requests = account.state.requests.filter { includes($0.date) }.reversed()
+        let events = account.state.events.filter { includes($0.date) }.reversed()
+        // Sent requests only last while sharing, so they always belong to today.
+        let sent = includes(.now) ? account.outgoing.sorted { account.name(of: $0.key) < account.name(of: $1.key) } : []
+        if !(reports.isEmpty && applicants.isEmpty && emoji.isEmpty && requests.isEmpty && events.isEmpty && sent.isEmpty) {
+            Section {} header: { ActivityHeading(title) }
+            ForEach(reports, id: \.report.id) { ReportSection(group: $0.group, report: $0.report) }
+            ForEach(Array(emoji)) { event in Section { emojiRow(event) } }
+            ForEach(Array(requests)) { request in Section { requestRows(request) } }
+            ForEach(sent, id: \.key) { id, kind in Section { sentRow(id, kind) } }
+            ForEach(applicants, id: \.applicant.id) { item in
+                Section {
+                    GroupAccessLink(group: item.group)
+                    ApplicantRows(applicant: item.applicant, group: item.group.id)
+                }
+            }
+            if !events.isEmpty {
+                Section { ForEach(Array(events)) { eventRow($0) } } header: { ActivityHeading("Updates") }
+            }
         }
     }
 
-    private var applicants: some View {
-        ForEach(account.adminGroups) { group in
-            ForEach(group.applicants) { applicant in
-                Section {
-                    Button { router.open(.group(group.id)) } label: { GroupRow(summary: group.summary) }.buttonStyle(.plain)
-                    ApplicantRows(applicant: applicant, group: group.id)
-                }
-            }
+    private func emojiRow(_ event: EmojiEvent) -> some View {
+        NavigationLink(value: event.card.id) {
+            InteractionRow(
+                id: event.card.id, title: String(localized: "\(event.card.name) sent you \(event.emoji)"),
+                detail: account.person(event.card.id)?.isConnected == true ? "Profile interaction" : "Not connected",
+                date: event.date)
         }
     }
 
     @ViewBuilder
-    private var events: some View {
-        if !account.state.events.isEmpty {
-            Section("Updates") {
-                ForEach(account.state.events.reversed()) { event in
-                    LabeledContent {
-                        Text(event.date, format: .relative(presentation: .named)).font(.caption)
-                    } label: {
-                        Text(event.name)
-                        Text(event.kind.title)
-                    }
-                }
-            }
+    private func requestRows(_ request: IncomingRequest) -> some View {
+        let isReachable = account.live[request.card.id] != nil
+        NavigationLink(value: request.card.id) {
+            InteractionRow(
+                id: request.card.id, title: request.card.name,
+                detail: request.kind == .connect ? "Wants to connect" : "Wants to save both profiles")
         }
-    }
-
-    private var requests: some View {
-        ForEach(account.state.requests.reversed()) { request in
-            Section {
-                NavigationLink(value: request.card.id) {
-                    InteractionRow(
-                        id: request.card.id, title: request.card.name,
-                        detail: request.kind == .connect ? "Wants to connect" : "Wants to save both profiles")
-                }
-                DecisionButtons(accept: "Accept", canAccept: account.live[request.card.id] != nil) { accepts in
-                    if !account.answer(request, accept: accepts) {
-                        model.toast = String(localized: "They need to be nearby to accept.")
-                    }
-                }
-            } footer: {
-                if account.live[request.card.id] == nil {
+        .listRowSeparator(.hidden)
+        VStack(alignment: .leading, spacing: 14) {
+            Group {
+                if !isReachable {
                     Text("Out of reach. You can accept when this person is nearby.")
                 } else {
                     Text(request.kind == .connect
@@ -107,40 +106,68 @@ struct ActivityView: View {
                         : "Accept to save each other’s profiles. Your settings stay the same for everyone else.")
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private var sent: some View {
-        let outgoing = account.outgoing.sorted { account.name(of: $0.key) < account.name(of: $1.key) }
-        if !outgoing.isEmpty {
-            Section("Sent") {
-                ForEach(outgoing, id: \.key) { id, kind in
-                    LabeledContent {
-                        Text("Request sent")
-                    } label: {
-                        Text(account.name(of: id))
-                        Text(kind == .connect ? "Connect" : "Save profiles")
-                    }
+            .font(.footnote)
+            .foregroundStyle(Color(.slate))
+            DecisionButtons(accept: "Accept", canAccept: isReachable) { accepts in
+                if !account.answer(request, accept: accepts) {
+                    model.toast = String(localized: "They need to be nearby to accept.")
                 }
             }
         }
     }
 
-    @ViewBuilder
-    private var emoji: some View {
-        if !account.state.emoji.isEmpty {
-            Section("Emoji") {
-                ForEach(account.state.emoji.reversed()) { event in
-                    NavigationLink(value: event.card.id) {
-                        InteractionRow(
-                            id: event.card.id, title: String(localized: "\(event.card.name) sent you \(event.emoji)"),
-                            detail: account.person(event.card.id)?.isConnected == true ? "Profile interaction" : "Not connected",
-                            date: event.date)
-                    }
-                }
+    private func sentRow(_ id: ProfileID, _ kind: IncomingRequest.Kind) -> some View {
+        LabeledContent {
+            Text("Request sent")
+        } label: {
+            Label {
+                Text(account.name(of: id))
+                Text(kind == .connect ? "Connect" : "Save profiles")
+            } icon: {
+                Image(systemName: "person.2")
             }
         }
+    }
+
+    private func eventRow(_ event: ActivityEvent) -> some View {
+        LabeledContent {
+            Text(event.date, format: .relative(presentation: .named)).font(.caption)
+        } label: {
+            Text(event.name)
+            Text(event.kind.title)
+        }
+    }
+}
+
+/// A heading above cards in Activity.
+private struct ActivityHeading: View {
+    let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) { self.title = title }
+
+    var body: some View {
+        Text(title).font(.title3.bold()).foregroundStyle(Color.primary).textCase(nil)
+    }
+}
+
+/// A group that opens its Group access page.
+private struct GroupAccessLink: View {
+    let group: OrbitGroup
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button { router.openGroupAccess(group.id) } label: {
+            HStack {
+                GroupRow(summary: group.summary)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens group access")
     }
 }
 
@@ -177,12 +204,9 @@ struct DecisionButtons: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button(decline) { decide(false) }.buttonStyle(.bordered)
-            Button(accept) { decide(true) }.buttonStyle(.borderedProminent).tint(Color(.cobalt)).disabled(!canAccept)
+            Button(decline) { decide(false) }.secondaryAction()
+            Button(accept) { decide(true) }.primaryAction().disabled(!canAccept)
         }
-        .buttonSizing(.flexible)
-        .controlSize(.large)
-        .fontWeight(.semibold)
     }
 }
 
@@ -204,22 +228,21 @@ private struct ReportSection: View {
     let group: OrbitGroup
     let report: GroupReport
     @Environment(Account.self) private var account
-    @Environment(Router.self) private var router
     @State private var confirmsBan = false
 
     var body: some View {
-        Section("Group report") {
-            Button { router.open(.group(group.id)) } label: { GroupRow(summary: group.summary) }.buttonStyle(.plain)
-            LabeledContent("Reported person", value: report.reported.name)
-            LabeledContent("Reported by", value: report.reporter.name)
-            LabeledContent("Reason") { Text(report.reason.title) }
+        Section {
+            GroupAccessLink(group: group)
+            LabeledContent { Text(report.reported.name) } label: { Label("Reported person", systemImage: "person.crop.circle") }
+            LabeledContent { Text(report.reporter.name) } label: { Label("Reported by", systemImage: "person.2") }
+            LabeledContent { Text(report.reason.title) } label: { Label("Reason", systemImage: "bell") }
+                .listRowSeparator(.hidden, edges: .bottom)
             HStack(spacing: 10) {
-                Button("Dismiss") { account.resolve(report, in: group.id) }.buttonStyle(.bordered)
-                Button("Ban", role: .destructive) { confirmsBan = true }.buttonStyle(.bordered)
+                Button("Dismiss") { account.resolve(report, in: group.id) }.secondaryAction()
+                Button("Ban", role: .destructive) { confirmsBan = true }.tint(Color(.signal)).secondaryAction()
             }
-            .buttonSizing(.flexible)
-            .controlSize(.large)
-            .fontWeight(.semibold)
+        } header: {
+            ActivityHeading("Group report")
         }
         .confirmation(
             "Ban", isPresented: $confirmsBan,

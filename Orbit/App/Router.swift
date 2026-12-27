@@ -103,6 +103,13 @@ final class Router {
         showsGroupAccess.toggle()
     }
 
+    /// Shows a group's conversation with its Group access open, such as from Activity.
+    func openGroupAccess(_ id: GroupID) {
+        open(.group(id))
+        closeGroupAccess()
+        toggleGroupAccess(id)
+    }
+
     /// Returns to the conversation from Group access and the pages it opened.
     func closeGroupAccess() {
         showsGroupAccess = false

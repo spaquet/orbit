@@ -49,6 +49,9 @@ struct RouterTests {
         #expect(router.chatPath == [.groupAccess(id), .members(id)] && !router.showsGroupAccess)
         router.closeGroupAccess()
         #expect(router.chatPath.isEmpty && router.chat == .group(id))
+        router.tab = .activity
+        router.openGroupAccess(id)
+        #expect(router.tab == .chats && router.chat == .group(id) && router.chatPath == [.groupAccess(id)])
     }
 
     @Test func sheetsCoverTheConversation() {

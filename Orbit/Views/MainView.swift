@@ -59,7 +59,9 @@ struct MainView: View {
             Tab("Chats", systemImage: "bubble.left.and.bubble.right", value: Router.Tab.chats) { ChatsView() }
                 .badge(account.state.unread.count)
             Tab("Activity", systemImage: "bell", value: Router.Tab.activity) { ActivityView() }
-                .badge(account.hasActivity ? Text("New") : nil)
+                // An empty badge draws a dot. VoiceOver reads the value instead.
+                .badge(account.hasActivity ? Text(verbatim: " ") : nil)
+                .accessibilityValue(account.hasActivity ? Text("New activity") : Text(verbatim: ""))
             Tab("Profile", systemImage: "person.crop.circle", value: Router.Tab.profile) { MyProfilesView() }
         }
         // The tab bar stays at the bottom of iPhone Duo in both postures. The device type never changes while Orbit runs, so
