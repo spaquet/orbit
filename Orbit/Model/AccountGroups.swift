@@ -249,20 +249,23 @@ extension Account {
     /// Reads an invitation in the admin's presence. Needs a direct link.
     func open(_ invitation: Invitation) async -> (admin: MeshPeer, summary: GroupSummary)? {
         guard invitation.isValid(), let admin = await mesh.connect(to: invitation.admin), live[admin.id]?.hops == 1 else { return nil }
-        offered = nil
-        guard await mesh.deliver(.invitationOpened(secret: invitation.secret), to: admin.id) else { return nil }
-        for _ in 0..<20 where offered == nil { try? await Task.sleep(for: .milliseconds(200)) }
-        guard let summary = offered else { return nil }
+        offered = (admin.id, nil)
+        defer { offered = nil }
+        let proof = invitation.proof(admin: admin.card.noiseKey, guest: me.noiseKey)
+        guard await mesh.deliver(.invitationOpened(proof: proof), to: admin.id) else { return nil }
+        for _ in 0..<20 where offered?.summary == nil { try? await Task.sleep(for: .milliseconds(200)) }
+        guard let summary = offered?.summary else { return nil }
         loadImage(summary.image) { [mesh] in await mesh.fetchPhoto($0, from: admin.id) }
         return (admin, summary)
     }
 
     /// Accepts an invitation while the admin is still next to this phone.
     func accept(_ invitation: Invitation, from admin: ProfileID) async -> JoinResult {
-        guard invitation.isValid(), live[admin]?.hops == 1 else { return .unavailable }
+        guard invitation.isValid(), let peer = live[admin], peer.hops == 1 else { return .unavailable }
         state.awaitedAdmins[admin] = .now
         let before = Set(state.groups.keys)
-        guard await mesh.deliver(.invitationAccepted(secret: invitation.secret), to: admin) else { return .unavailable }
+        let proof = invitation.proof(admin: peer.card.noiseKey, guest: me.noiseKey)
+        guard await mesh.deliver(.invitationAccepted(proof: proof), to: admin) else { return .unavailable }
         for _ in 0..<30 where Set(state.groups.keys) == before { try? await Task.sleep(for: .milliseconds(300)) }
         return Set(state.groups.keys) == before ? .unavailable : .joined
     }
@@ -355,15 +358,17 @@ extension Account {
             save()
             onResolved?(nil)
             return true
-        case .invitationOpened(let secret):
-            guard let group = validInvitation(secret, from: peer) else { return false }
+        case .invitationOpened(let proof):
+            guard let group = validInvitation(proof, from: peer) else { return false }
             post(.invitationDetails(group.summary), to: peer.id)
             return true
         case .invitationDetails(let summary):
-            offered = summary
+            // Only the admin whose code was scanned may describe the group.
+            guard offered?.admin == peer.id else { return false }
+            offered?.summary = summary
             return true
-        case .invitationAccepted(let secret):
-            guard let group = validInvitation(secret, from: peer) else { return false }
+        case .invitationAccepted(let proof):
+            guard let group = validInvitation(proof, from: peer) else { return false }
             invitation = nil
             if group.state.isMember(peer.id) {
                 post(.groupState(group.state, key: group.key), to: peer.id)
@@ -375,15 +380,19 @@ extension Account {
     }
 
     /// Redemption is bound to a live, direct link with this admin.
-    private func validInvitation(_ secret: Data, from peer: MeshPeer) -> OrbitGroup? {
-        guard let invitation, invitation.invitation.secret == secret, invitation.invitation.isValid(), peer.hops == 1,
+    private func validInvitation(_ proof: Data, from peer: MeshPeer) -> OrbitGroup? {
+        guard let invitation, invitation.invitation.isValid(), peer.hops == 1,
+              invitation.invitation.proof(admin: me.noiseKey, guest: peer.card.noiseKey) == proof,
               let group = state.groups[invitation.group], isAdmin(group), !group.state.isBanned(peer.id) else { return nil }
         return group
     }
 
     private func answerSync(_ id: GroupID, epoch: UInt32, from peer: MeshPeer) -> Bool {
         guard let group = state.groups[id] else { return false }
-        guard group.state.admits(peer.id) || group.state.isClosed else {
+        // !!!: Privacy. The final state still holds the member list, so only former members may receive it.
+        let mayLearnClosing = group.state.isClosed && !group.state.isBanned(peer.id)
+            && (!group.summary.isPrivate || group.state.isMember(peer.id))
+        guard group.state.admits(peer.id) || mayLearnClosing else {
             // Only an admin's word ends someone's access.
             if isAdmin(group) { post(.groupRemoved(id), to: peer.id) }
             return true
@@ -413,6 +422,14 @@ extension Account {
 
         guard let key else {
             guard new.epoch > base.epoch else { return true }
+            if new.isClosed {
+                // Members erase the key of a closed group. The admin's signature is enough to pass the closing on.
+                group.state = new
+                group.staged = nil
+                state.groups[new.id] = group
+                loseAccess(new.id, .closed)
+                return true
+            }
             group.staged = new
             group.adminHistory.append(new)
             state.groups[new.id] = group

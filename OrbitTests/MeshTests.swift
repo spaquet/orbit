@@ -32,12 +32,14 @@ private final class Air {
         }
     }
 
-    static func link(_ a: Phone, _ b: Phone) {
+    static func link(_ a: Phone, _ b: Phone) { link(a.port, b.port) }
+
+    static func link(_ a: Port, _ b: Port) {
         let (first, second) = (LinkID(), LinkID())
-        a.port.ends[first] = (b.port, second)
-        b.port.ends[second] = (a.port, first)
-        a.port.onEvent?(.up(first, isOutgoing: true))
-        b.port.onEvent?(.up(second, isOutgoing: false))
+        a.ends[first] = (b, second)
+        b.ends[second] = (a, first)
+        a.onEvent?(.up(first, isOutgoing: true))
+        b.onEvent?(.up(second, isOutgoing: false))
     }
 }
 
@@ -197,6 +199,34 @@ struct MeshTests {
         #expect(await eventually { theo.account.live[maya.id]?.routing == maya.mesh.routing })
         theo.account.sendText("Still here", ephemeral: false, to: maya.id)
         #expect(await eventually { maya.texts(from: theo) == ["Still here"] })
+    }
+
+    @Test func strangersCannotTakeOverAnAddress() async throws {
+        let (maya, theo) = (try Phone("Maya"), try Phone("Theo"))
+        Air.link(maya, theo)
+        #expect(await meet(maya, theo))
+        #expect(await connect(maya, theo))
+        // Eve completes a valid handshake with her own key, but writes Theo's address in the header.
+        let eve = Air.Port()
+        Air.link(eve, maya.port)
+        let link = try #require(eve.ends.keys.first)
+        func say(_ payload: Data) {
+            eve.send(Packet(.handshake, from: theo.mesh.routing, to: maya.mesh.routing, payload: payload).encoded, on: link)
+        }
+        var noise = NoiseHandshake(isInitiator: true, staticKey: ProfileKeys().agreement, prologue: Data("orbit-mesh-v1".utf8))
+        let before = maya.port.sent.count
+        say(try noise.write())
+        var answer: Packet?
+        #expect(await eventually {
+            answer = maya.port.sent.dropFirst(before).compactMap { try? Packet(decoding: $0) }.first { $0.kind == .handshake }
+            return answer != nil
+        })
+        _ = try noise.read(try #require(answer).payload)
+        say(try noise.write())
+        try await Task.sleep(for: .milliseconds(100))
+        eve.close(link)
+        maya.account.sendText("Only for Theo", ephemeral: false, to: theo.id)
+        #expect(await eventually(3) { theo.texts(from: maya) == ["Only for Theo"] })
     }
 }
 
@@ -443,7 +473,11 @@ struct GroupTests {
         let invitation = try #require(alex.account.makeInvitation(for: id))
         #expect(await zoe.account.open(invitation) == nil)
         let scanned = try #require(Invitation(code: invitation.code))
+        // The bare secret, or a proof meant for someone else, opens nothing.
+        theo.mesh.post(.invitationAccepted(proof: scanned.secret), to: alex.id)
+        theo.mesh.post(.invitationAccepted(proof: scanned.proof(admin: alex.account.me.noiseKey, guest: zoe.account.me.noiseKey)), to: alex.id)
         let review = try #require(await theo.account.open(scanned))
+        #expect(alex.account.state.groups[id]?.state.isMember(theo.id) == false)
         #expect(review.summary.name == "Photo Walks")
         #expect(await theo.account.accept(invitation, from: review.admin.id) == .joined)
         #expect(alex.account.state.groups[id]?.state.isMember(theo.id) == true)
@@ -560,6 +594,27 @@ struct GroupTests {
         #expect(try alex.account.edit(id, name: "Sunset Walks", about: "", image: nil))
         #expect(await eventually { theo.account.state.groups[id]?.summary.name == "Sunset Walks" })
         #expect(await eventually { zoe.account.state.groups[id]?.summary.name == "Sunset Walks" })
+    }
+
+    @Test func membersPassAClosingOn() async throws {
+        let (alex, theo, zoe) = (try Phone("Alex"), try Phone("Theo"), try Phone("Zoe"))
+        Air.link(alex, theo)
+        Air.link(alex, zoe)
+        #expect(await meet(alex, theo))
+        #expect(await meet(alex, zoe))
+        let id = try alex.account.createGroup(summary(true), allowsRequests: false, image: nil)
+        for phone in [theo, zoe] {
+            let invitation = try #require(alex.account.makeInvitation(for: id))
+            #expect(await phone.account.accept(invitation, from: alex.id) == .joined)
+        }
+        #expect(await eventually { theo.account.state.groups[id]?.state.members.count == 3 })
+        // Zoe is away when Alex deletes the group, and later meets only Theo.
+        zoe.port.close(try #require(zoe.port.ends.keys.first))
+        alex.account.deleteGroup(id)
+        #expect(await eventually { theo.account.state.groups[id]?.standing == .closed })
+        #expect(zoe.account.state.groups[id]?.isActive == true)
+        Air.link(theo, zoe)
+        #expect(await eventually { zoe.account.state.groups[id]?.standing == .closed })
     }
 
     @Test func losingAccessWithdrawsUnreadMessages() async throws {

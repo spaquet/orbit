@@ -7,7 +7,7 @@ This is the shared contract for iPhone, iPad, Mac and Android. The [requirements
 ## Bluetooth link
 
 - Service UUID `B632F23D-2D86-4262-917A-95569942C673`. Characteristic UUID `99022C2A-A347-4D62-BA22-F383C315EFC5`, supporting write without response and notify.
-- Advertise the service UUID only. Never include a device name, profile data or a routing ID. iOS allows apps to advertise only a name and service UUIDs, so Android must not depend on manufacturer or service data.
+- Advertise the service UUID only. Stop advertising while no more incoming links are accepted (8†), because a peripheral cannot refuse one. Never include a device name, profile data or a routing ID. iOS allows apps to advertise only a name and service UUIDs, so Android must not depend on manufacturer or service data.
 - Android requests an MTU of 517 before sending data. iOS negotiates automatically, so read the actual write and notification limits for each link.
 - A mesh packet is at most 512 bytes. When a link carries less, split the packet into link segments and rejoin them at the next phone. Every write and notification, even a packet that fits in one, starts with one byte holding a last-segment flag (bit 7) and an index (bits 0–6). Other limits never depend on the MTU of a single link.
 - Keep at most 6 outgoing links†. If two phones connect in both directions, keep the link opened by the phone with the lower routing ID. The phone that closes its own link waits 15 minutes† before connecting to that neighbor again, or until the remaining link is lost.
@@ -47,7 +47,7 @@ All integers are big-endian. The header is 34 bytes, leaving up to 478 bytes of 
 - Decrement links remaining before relaying. With 6 or more neighbors, cap broadcasts at 5 before decrementing. Wait a random 10–220 ms† and skip each neighbor that sent the same packet meanwhile. Other neighbors still receive it, because a Bluetooth link reaches only one phone. Send a directed packet over the freshest shortest known route, and flood it only when no route is known. Never return a packet to the link it came from.
 - Reassemble at the destination only. Relays forward fragments without joining them. Allow at most 32 fragments per set, 64 sets in progress and 30 seconds† per set.
 - Do not compress packets. Encrypted content cannot shrink, so [text is compressed](#text-and-compression) before encryption.
-- The header is not authenticated. Treat hop counts and presence as hints. Only a completed handshake proves who is there.
+- The header is not authenticated. Treat hop counts and presence as hints. Only a completed handshake proves who is there. Never let a handshake with another key replace the session of an authenticated profile, even under the same routing ID.
 
 ## Identity
 
@@ -106,13 +106,13 @@ Include the packet counter as the Noise nonce and reject repeats with a sliding 
 - Members who were away receive the current state when they next reach an admin. They never receive missed messages.
 - Every phone in the group drops messages from a profile on the ban list. Admins refuse its requests and invitations, and participants refuse to give it a public group’s key. This is not secrecy: a banned person can get a public group’s key with a new profile.
 - A report holds the group ID, reported profile ID and a reason code. Send it over private sessions to reachable admins other than the reported profile. Accept it only from a private group member or, in a public group, any profile that is not banned. Limit reports per sender.
-- The last admin leaves only after the new admin acknowledges the state that promotes them. Deleting a group sends a final signed state that closes it.
+- The last admin leaves only after the new admin acknowledges the state that promotes them. Deleting a group sends a final signed state that closes it. Former members erase the key and pass that state on without it, but only to other former members of a private group.
 - Before erasing a profile, send `25` to the reachable admins of its groups. Without one in reach, its name stays in the member list until an admin removes it.
 - Public groups use the same format, and the key is given to anyone who asks and is not banned. This encryption offers no confidentiality from people nearby.
 - A reachable admin broadcasts the group notice for a private group only while requests are enabled. Any reachable member can broadcast it for a public group. Stay silent when the same notice was heard recently.
 - Notices carry the image hash, never the image. A phone requests the image from the notice’s source only when the group is shown on screen and the hash is not already held. Limit requests per source.
 - Notices and their images are sent in clear because they are meant for nonmembers. They are not proof of a group’s identity, so anyone could copy a name and image. The sender’s profile is not revealed. Members of a private group with requests disabled exchange the image over private sessions only.
-- QR invitations contain a random single-use secret, the admin’s temporary routing ID and an expiry of 2 minutes†. The admin accepts it once, over a direct link.
+- QR invitations contain a random single-use secret, the admin’s temporary routing ID and an expiry of 2 minutes†. The admin accepts it once, over a direct link. Never send the secret itself, because someone else could answer at the scanned routing ID. Send a proof: the first 16 bytes of the SHA-256 hash of `"orbit-invitation-v1"`, the secret, the admin’s X25519 key and the guest’s X25519 key.
 
 The group design is custom. Messaging Layer Security (RFC 9420) is a reviewed standard, but it needs members to agree on the order of changes, which a mesh that splits and merges cannot guarantee. Obtain an independent security review before release.
 
@@ -141,7 +141,7 @@ An encrypted payload decrypts to a 1-byte type, a 16-byte message ID, a content 
 | `24`, `25` Access removed, member left | Group ID |
 | `26` Report | Group ID, reported profile ID, reason (1 spam, 2 harassment, 3 inappropriate, 4 other) |
 | `27` Report resolved | Group ID, reported profile ID, reporter profile ID |
-| `28`, `2A` Invitation opened, invitation accepted | 16-byte secret |
+| `28`, `2A` Invitation opened, invitation accepted | 16-byte proof |
 | `29` Invitation details | Group summary |
 
 - Acknowledge types `10` and above after accepting them. Retries reuse the message ID in a new encrypted packet. Answer a repeat with the same acknowledgment and process it once.

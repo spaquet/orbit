@@ -304,6 +304,18 @@ nonisolated struct Invitation: Hashable, Sendable {
         return Self.prefix + writer.data.base64EncodedString()
     }
 
+    /// Proves knowledge of the secret to one admin, for one guest.
+    ///
+    /// - Important: Security check. Never send ``secret`` itself. The scanned address isn't authenticated, so someone else could
+    ///   answer there and use the secret to enter the group. This value is useless to anyone but the two people it names.
+    ///
+    /// - Parameters:
+    ///   - admin: X25519 key of the admin, authenticated by the session.
+    ///   - guest: X25519 key of the invited profile.
+    func proof(admin: Data, guest: Data) -> Data {
+        Data(SHA256.hash(data: Data("orbit-invitation-v1".utf8) + secret + admin + guest).prefix(16))
+    }
+
     /// Whether the invitation can still be used. Rejects dates further ahead than any real invitation.
     func isValid(now: Date = .now) -> Bool {
         expires > now && expires.timeIntervalSince(now) <= Self.lifetime + Packet.clockTolerance

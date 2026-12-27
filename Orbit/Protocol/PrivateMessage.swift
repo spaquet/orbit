@@ -148,9 +148,9 @@ nonisolated enum PrivateMessage: Equatable {
     case groupLeft(GroupID)
     case groupReport(GroupID, reported: ProfileID, reason: ReportReason)
     case groupReportResolved(GroupID, reported: ProfileID, reporter: ProfileID)
-    case invitationOpened(secret: Data)
+    case invitationOpened(proof: Data)
     case invitationDetails(GroupSummary)
-    case invitationAccepted(secret: Data)
+    case invitationAccepted(proof: Data)
 
     private var code: UInt8 {
         switch self {
@@ -223,7 +223,7 @@ nonisolated enum PrivateMessage: Equatable {
             content.putRaw(id.bytes)
             content.putRaw(reported.bytes)
             content.putRaw(reporter.bytes)
-        case .invitationOpened(let secret), .invitationAccepted(let secret): content.putRaw(secret)
+        case .invitationOpened(let proof), .invitationAccepted(let proof): content.putRaw(proof)
         case .invitationDetails(let summary): summary.encode(to: &content)
         }
         var writer = ByteWriter()
@@ -278,9 +278,9 @@ nonisolated enum PrivateMessage: Equatable {
             guard let reason = ReportReason(rawValue: try reader.byte()) else { throw WireError.invalid }
             message = .groupReport(group, reported: reported, reason: reason)
         case 0x27: message = .groupReportResolved(try reader.id(), reported: try reader.id(), reporter: try reader.id())
-        case 0x28: message = .invitationOpened(secret: try reader.raw(16))
+        case 0x28: message = .invitationOpened(proof: try reader.raw(16))
         case 0x29: message = .invitationDetails(try GroupSummary(from: &reader))
-        case 0x2A: message = .invitationAccepted(secret: try reader.raw(16))
+        case 0x2A: message = .invitationAccepted(proof: try reader.raw(16))
         default: throw WireError.invalid
         }
         try reader.expectEnd()

@@ -20,8 +20,8 @@ final class Account {
     /// Shared profiles within reach, including people never saved.
     var live: [ProfileID: MeshPeer] { mesh.isSharing ? mesh.peers : [:] }
     var nearbyGroups: [Data: NearbyGroup] = [:]
-    /// The group described by the invitation being reviewed.
-    @ObservationIgnored var offered: GroupSummary?
+    /// The invitation being reviewed: the admin asked, and the group once they describe it.
+    @ObservationIgnored var offered: (admin: ProfileID, summary: GroupSummary?)?
     /// Requests sent during this session. Stopping sharing clears them.
     var outgoing: [ProfileID: IncomingRequest.Kind] = [:]
     var invitation: (group: GroupID, invitation: Invitation)?
@@ -276,9 +276,10 @@ extension Account: MeshDelegate {
     func meshPhoto(_ hash: Data, for peer: MeshPeer) -> Data? {
         if hash == profile.card.photo { return image(hash) }
         // Group images reach fellow members, and anyone who was offered an invitation.
-        let group = state.groups.values.first { $0.isActive && $0.summary.image == hash }
-        guard let group, group.state.admits(peer.id) || invitation?.group == group.id else { return nil }
-        return image(hash)
+        let isAllowed = state.groups.values.contains {
+            $0.isActive && $0.summary.image == hash && ($0.state.admits(peer.id) || invitation?.group == $0.id)
+        }
+        return isAllowed ? image(hash) : nil
     }
 
     func meshNoticeImage(_ hash: Data) -> Data? {

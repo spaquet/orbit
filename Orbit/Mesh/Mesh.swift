@@ -475,8 +475,11 @@ final class Mesh {
     private func complete(_ handshake: Handshake, with source: RoutingID) {
         handshakes[source] = nil
         defer { pumpHandshakes() }
-        guard let remote = handshake.noise.remoteStatic,
-              let session = try? Session(handshake.noise, remoteStatic: remote, replacing: sessions[source]) else { return }
+        guard let remote = handshake.noise.remoteStatic else { return }
+        // !!!: Security check. Anyone can write someone else's address in a packet header. Without this, a stranger could finish a
+        // handshake under a contact's address and receive the messages meant for that contact.
+        if let current = sessions[source], current.card != nil, current.remoteStatic != remote { return }
+        guard let session = try? Session(handshake.noise, remoteStatic: remote, replacing: sessions[source]) else { return }
         sessions[source] = session
         sendCard(to: source)
         guard session.card == nil else { return }
@@ -516,11 +519,18 @@ final class Mesh {
         return broadcast(Packet(.encrypted, from: routing, to: source, payload: payload.data))
     }
 
+    /// Sends to an authenticated profile.
+    ///
+    /// - Important: Security check. The session must belong to this profile. An address alone proves nothing.
+    private func send(_ message: PrivateMessage, id: MessageID, to recipient: ProfileID) -> Bool {
+        guard let peer = peers[recipient], sessions[peer.routing]?.card?.id == recipient else { return false }
+        return send(message, id: id, to: peer.routing)
+    }
+
     /// Sends once without waiting.
     @discardableResult
     func post(_ message: PrivateMessage, to id: ProfileID) -> Bool {
-        guard let peer = peers[id] else { return false }
-        return send(message, id: .random(), to: peer.routing)
+        send(message, id: .random(), to: id)
     }
 
     /// Sends with bounded retries. True only after the recipient's authenticated acknowledgment.
@@ -531,7 +541,7 @@ final class Mesh {
     ///   - recipient: Someone reachable now. Nothing is kept for later.
     func deliver(_ message: PrivateMessage, id: MessageID = .random(), to recipient: ProfileID) async -> Bool {
         for timeout in [4, 6, 10] {
-            guard let peer = peers[recipient], send(message, id: id, to: peer.routing) else { return false }
+            guard send(message, id: id, to: recipient) else { return false }
             if await acknowledgments.wait(for: id, timeout: .seconds(timeout)) == true { return true }
         }
         return false
@@ -687,8 +697,7 @@ final class Mesh {
     /// - Returns: The image, only if its hash and format are valid.
     func fetchPhoto(_ hash: Data, from id: ProfileID) async -> Data? {
         await fetch(hash) { index in
-            guard let peer = peers[id] else { return false }
-            return send(.photoRequest(hash: hash, index: index), id: .random(), to: peer.routing)
+            send(.photoRequest(hash: hash, index: index), id: .random(), to: id)
         }
     }
 

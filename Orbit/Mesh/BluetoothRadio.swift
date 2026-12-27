@@ -178,6 +178,7 @@ final class BluetoothRadio: NSObject, LinkLayer {
             // which closed duplicate belongs to this link. Allow connecting to all of them again.
             backoffs = backoffs.filter { !$0.value.isDuplicate }
             if isInBackground { rescan(after: 1) }
+            updateAdvertising()
         }
         onEvent?(.down(link.id))
     }
@@ -282,6 +283,24 @@ final class BluetoothRadio: NSObject, LinkLayer {
         service.characteristics = [characteristic]
         outbox = characteristic
         peripheral.add(service)
+    }
+
+    private var hasIncomingSlot: Bool {
+        links.values.count { if case .incoming = $0.endpoint { true } else { false } } < Self.maxIncoming
+    }
+
+    /// Advertises while another phone can still connect.
+    ///
+    /// - Important: Workaround. A peripheral can't refuse a central. If Orbit advertised with every slot taken, the other phone
+    ///   would connect, believe the link works and lose everything it sends.
+    private func updateAdvertising() {
+        guard isRunning, outbox != nil, let peripheral, peripheral.state == .poweredOn else { return }
+        if !hasIncomingSlot {
+            peripheral.stopAdvertising()
+        } else if !peripheral.isAdvertising {
+            // The service UUID is the only thing Orbit advertises.
+            peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [Self.service]])
+        }
     }
 
     private func updateStatus() {
@@ -416,16 +435,14 @@ extension BluetoothRadio: CBPeripheralManagerDelegate {
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: (any Error)?) {
-        guard isRunning, error == nil else { return }
-        // The service UUID is the only thing Orbit advertises.
-        peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [Self.service]])
+        if error == nil { updateAdvertising() }
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
-        let incoming = links.values.count { if case .incoming = $0.endpoint { true } else { false } }
-        guard isRunning, link(from: central) == nil, incoming < Self.maxIncoming else { return }
+        guard isRunning, link(from: central) == nil, hasIncomingSlot else { return }
         peripheral.setDesiredConnectionLatency(.medium, for: central)
         add(.incoming(central), isOutgoing: false)
+        updateAdvertising()
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
