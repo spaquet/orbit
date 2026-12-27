@@ -7,7 +7,6 @@ struct GroupChatView: View {
     @Environment(Account.self) private var account
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var width
-    @State private var isInviting = false
 
     var body: some View {
         if let group = account.state.groups[id], group.isActive {
@@ -39,10 +38,7 @@ struct GroupChatView: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens group access")
                 }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    if group.summary.isPrivate, account.isAdmin(group) {
-                        Button("Invite in person", systemImage: "qrcode") { isInviting = true }
-                    }
+                ToolbarItem(placement: .primaryAction) {
                     Button("Group access", systemImage: "info.circle") { router.showsGroupAccess.toggle() }
                 }
             }
@@ -50,8 +46,6 @@ struct GroupChatView: View {
             // toolbar of an inspector's content to the chat, where its buttons did nothing and replaced the group's name.
             .sheet(isPresented: showsAccess(asSheet: true)) { access(isSheet: true) }
             .coversChat(width == .compact && router.showsGroupAccess)
-            .sheet(isPresented: $isInviting) { InviteView(id: id) }
-            .coversChat(isInviting)
             .inspector(isPresented: showsAccess(asSheet: false)) {
                 if width != .compact {
                     access(isSheet: false).inspectorColumnWidth(min: 300, ideal: 340, max: 420)
